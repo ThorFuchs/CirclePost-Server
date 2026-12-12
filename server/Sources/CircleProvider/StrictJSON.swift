@@ -1,9 +1,9 @@
 import Foundation
 import JSON
 
-/// The bounded strict JSON profile of CDA request bodies (`strictJSON` of
+/// The bounded strict JSON profile of CirclePost request bodies (`strictJSON` of
 /// the Node provider): Swift-JSON parses strictly (UTF-8, no duplicate member
-/// names); this adds the CDA profile on top: no byte order mark, depth 16,
+/// names); this adds the CirclePost profile on top: no byte order mark, depth 16,
 /// at most 128 members or items per container, and numbers only as
 /// canonical nonnegative safe integers of at most 16 digits.
 enum StrictJSON {

@@ -1,20 +1,20 @@
-# circle-provider: local CDA development provider in Swift
+# circle-provider: local CirclePost development provider in Swift
 
-A local provider for the CDA Core/Pull surface, written in Swift with
+A local provider for the CirclePost Core/Pull surface, written in Swift with
 [Hummingbird 2](https://github.com/hummingbird-project/hummingbird),
 [Swift-SQLite](https://github.com/ThorFuchs/Swift-SQLite) and
 [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON). It is a port of the Node
-S04 local provider harness of Circle-Delivery-API
+S04 local provider harness of CirclePost-Spec
 (`providers/cloudflare/local-provider`, formerly
 `providers/cloudflare/research/s04-local-provider`), so that the SDKs and the
 demo apps can run against a provider without Node.
 
 **Local development only.** It makes no conformance, qualification or
-security claim and is not deployed. The Node harness in the CDA repository
+security claim and is not deployed. The Node harness in the CirclePost repository
 (`providers/cloudflare/local-provider`) stays the reference: where the two
 differ, the Node harness is right.
 
-It implements edition **0.1.0-draft.22** (CDA erratum E04): the formation
+It implements edition **0.1.0-draft.23** (CirclePost erratum E04): the formation
 operations live under the client FormationID (`PUT /v1/formations/{formationID}`,
 `POST /v1/formations/{formationID}/activation`,
 `POST /v1/formations/{formationID}/formation-abort`); every other operation
@@ -24,9 +24,9 @@ returns it in every formation response; a repeated provision of the same
 descriptor answers the same CircleID. The namespace keeps only current
 records (FormationID -> CircleID, phase `reserved` or `committed`), counted
 against `namespaceCapacity.maxLiveCircles`; there is no tombstone and no
-lifetime ceiling. The capabilities fixture must be edition 0.1.0-draft.22,
+lifetime ceiling. The capabilities fixture must be edition 0.1.0-draft.23,
 with `namespaceCapacity` holding exactly `maxLiveCircles`. Optional client
-admission (CDA-CA-001) is not implemented.
+admission (CP-CA-001) is not implemented.
 
 ## Layout
 
@@ -41,13 +41,13 @@ admission (CDA-CA-001) is not implemented.
 
 ```bash
 swift run --package-path provider circle-provider \
-  --capabilities ../Circle-Delivery-API/protocol/fixtures/capabilities-core.json
+  --capabilities ../CirclePost-Spec/protocol/fixtures/capabilities-core.json
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--capabilities` | required | The discovery fixture (edition 0.1.0-draft.22); the service offer is derived from it |
-| `--origin` | `https://provider.example:8443` | The external CDA origin the clients pin |
+| `--capabilities` | required | The discovery fixture (edition 0.1.0-draft.23); the service offer is derived from it |
+| `--origin` | `https://provider.example:8443` | The external CirclePost origin the clients pin |
 | `--host` | `127.0.0.1` | Listen address |
 | `--port` | `0` (any) | Listen port |
 | `--dir` | a new temporary directory | Holds `circle-provider.sqlite`. Fresh stores only: a store written by an earlier edition (schema version 1, draft.20) is refused at start, never migrated |
@@ -69,7 +69,7 @@ The wire behaviour is meant to be the same. These are the known differences:
    The namespace records (`circle_records`) live in the same database.
 2. **One transaction per request.** The Node harness admits a request
    (nonce, rate counter) and executes it in two cuts. Here both run in one
-   write transaction that commits on every CDA answer, including denials. Only
+   write transaction that commits on every CirclePost answer, including denials. Only
    an internal fault rolls back; its nonce is then not consumed. A first
    provision reserves and commits its namespace record in that one
    transaction, so no uncertain `reserved` record survives a fault (the Node

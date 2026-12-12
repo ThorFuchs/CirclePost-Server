@@ -11,13 +11,13 @@ public struct MonitorSettings: Sendable, Equatable, Codable {
     /// Listen address. The loopback interface until S15 adds TLS for the
     /// local network.
     public var host = "127.0.0.1"
-    /// CDA listen port; 0 picks a free one.
+    /// CirclePost listen port; 0 picks a free one.
     public var port = 8787
     /// Whether to open the loopback test control listener (clock, restart),
     /// as `circle-provider --control-port` does for the interop suite.
     public var controlEnabled = false
     public var controlPort = 8788
-    /// The external CDA origin the clients pin.
+    /// The external CirclePost origin the clients pin.
     public var origin = "https://provider.example:8443"
     /// The database directory; nil starts each run in a new temporary one.
     public var directory: String?
@@ -60,7 +60,7 @@ public actor ProviderHost {
     public init() {}
 
     /// The discovery fixture (`capabilities-core.json`) of edition
-    /// 0.1.0-draft.22, the same bytes as the CDA repository's and the SDK
+    /// 0.1.0-draft.23, the same bytes as the CirclePost repository's and the SDK
     /// test fixture.
     public static func bundledCapabilities() -> [UInt8] {
         CapabilitiesFixture.bytes

@@ -38,7 +38,7 @@ public struct ProviderEvent: Sendable, Hashable {
     }
 }
 
-/// The local CDA development provider: answers raw HTTP requests from one
+/// The local CirclePost development provider: answers raw HTTP requests from one
 /// SQLite database in `directory`. Every request runs in one write
 /// transaction, so requests are serialized as in the single-threaded Node
 /// provider. Local development only: no conformance claim.
@@ -81,7 +81,7 @@ public actor CircleProvider {
 
     public nonisolated var now: Int64 { clock() }
 
-    /// A CDA problem answer for the edge (`code` without the `cda.` prefix).
+    /// A CirclePost problem answer for the edge (`code` without the `circlepost.` prefix).
     public nonisolated func problem(status: Int, code: String) -> ProviderResponse {
         .problem(Denial(status, code))
     }

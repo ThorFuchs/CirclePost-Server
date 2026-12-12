@@ -13,7 +13,7 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 
 ## Status
 
-The code moved here unchanged from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`, edition 0.1.0-draft.22) under erratum CP-E01 §6. It still speaks edition 0.1.0-draft.22 (CDA identifiers) and is brought to edition 0.1.0-draft.23 together with the SDK. The SDK repository uses SHA-256 Git objects, so its history could not be carried over; see the SDK history for earlier changes.
+Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
 
 ## Test
 

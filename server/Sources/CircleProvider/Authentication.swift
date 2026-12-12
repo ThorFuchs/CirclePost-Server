@@ -2,7 +2,7 @@ import Crypto
 import Foundation
 
 /// A request whose header and body syntax passed (RFC 9421 signature,
-/// RFC 9530 digest, CDA proof profile); the signature is not verified yet.
+/// RFC 9530 digest, CirclePost proof profile); the signature is not verified yet.
 struct SignedRequest: Sendable {
     var route: Route
     var memberID: String
@@ -39,7 +39,7 @@ enum Authentication {
         let map = try headers(request.headers, authority: offer.authority)
         // proofSyntax
         for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
-        for name in ["content-type", "content-digest", "content-length", "transfer-encoding", "cda-message-id"]
+        for name in ["content-type", "content-digest", "content-length", "transfer-encoding", "circlepost-message-id"]
         where (map[name]?.count ?? 0) > 1 { throw .invalid }
         if map["content-length"] != nil && map["transfer-encoding"] != nil { throw .invalid }
         let bodyRequired = route.kind.hasContent
@@ -59,16 +59,16 @@ enum Authentication {
         } else if map["content-type"] != nil || map["content-digest"] != nil || map["transfer-encoding"] != nil {
             throw .invalid
         }
-        if route.kind != .append && map["cda-message-id"] != nil { throw .invalid }
+        if route.kind != .append && map["circlepost-message-id"] != nil { throw .invalid }
         var messageID: String?
         if route.kind == .append {
-            guard let id = map["cda-message-id"]?.first, Syntax.messageIDIssued(id) != nil else { throw .invalid }
+            guard let id = map["circlepost-message-id"]?.first, Syntax.messageIDIssued(id) != nil else { throw .invalid }
             messageID = id
         }
-        if map["cda-member-id"] == nil && map["signature-input"] == nil && map["signature"] == nil {
+        if map["circlepost-member-id"] == nil && map["signature-input"] == nil && map["signature"] == nil {
             throw Denial(401, "authentication_required")
         }
-        guard let memberID = one(map, "cda-member-id"), Syntax.isID(memberID),
+        guard let memberID = one(map, "circlepost-member-id"), Syntax.isID(memberID),
               route.memberID == nil || route.memberID == memberID,
               let input = one(map, "signature-input"),
               let parameters = SignatureParameters(input, route: route),
@@ -105,13 +105,13 @@ enum Authentication {
         var lines = [
             "\"@method\": " + route.method,
             "\"@target-uri\": " + offer.origin + route.target,
-            "\"cda-member-id\": " + memberID,
+            "\"circlepost-member-id\": " + memberID,
         ]
         if let digest, let contentType {
             lines.append("\"content-digest\";sf: sha-256=:" + Base64.standard(digest) + ":")
             lines.append("\"content-type\": " + contentType)
         }
-        if let messageID { lines.append("\"cda-message-id\": " + messageID) }
+        if let messageID { lines.append("\"circlepost-message-id\": " + messageID) }
         lines.append("\"@signature-params\": " + parameters.canonical)
         return SignedRequest(
             route: route, memberID: memberID, keyID: parameters.keyID, nonce: parameters.nonce,
@@ -145,7 +145,7 @@ enum Authentication {
 
 /// The restricted Signature-Input profile: one label, the exact ordered
 /// component list of the operation, then created, expires, keyid, nonce and
-/// tag="cda-v1"; `canonical` is the RFC 9421 `@signature-params` value.
+/// tag="circlepost-v1"; `canonical` is the RFC 9421 `@signature-params` value.
 struct SignatureParameters {
     var label: Substring
     var createdAt: Int64
@@ -165,9 +165,9 @@ struct SignatureParameters {
         s = s[labelEnd...]
         guard s.hasPrefix("=(") else { return nil }
         s = s.dropFirst(2)
-        var components = ["\"@method\"", "\"@target-uri\"", "\"cda-member-id\""]
+        var components = ["\"@method\"", "\"@target-uri\"", "\"circlepost-member-id\""]
         if route.kind.hasContent { components += ["\"content-digest\";sf", "\"content-type\""] }
-        if route.kind == .append { components.append("\"cda-message-id\"") }
+        if route.kind == .append { components.append("\"circlepost-message-id\"") }
         SignatureParameters.skipSpaces(&s)
         for (i, component) in components.enumerated() {
             if component == "\"content-digest\";sf" {
@@ -217,14 +217,14 @@ struct SignatureParameters {
               let expires = timestamp(parameter("expires", &s)),
               let keyID = quotedID(parameter("keyid", &s)),
               let nonce = quotedID(parameter("nonce", &s)),
-              parameter("tag", &s) == "\"cda-v1\"", s.isEmpty
+              parameter("tag", &s) == "\"circlepost-v1\"", s.isEmpty
         else { return nil }
         createdAt = created
         expiresAt = expires
         self.keyID = keyID
         self.nonce = nonce
         canonical = "(" + components.joined(separator: " ") + ");created=\(created);expires=\(expires);keyid=\""
-            + keyID + "\";nonce=\"" + nonce + "\";tag=\"cda-v1\""
+            + keyID + "\";nonce=\"" + nonce + "\";tag=\"circlepost-v1\""
     }
 
     private static func skipSpaces(_ s: inout Substring) {

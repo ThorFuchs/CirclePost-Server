@@ -1,6 +1,6 @@
 # Circle Monitor: macOS app for the local provider
 
-A SwiftUI app for macOS 15 and later. It runs the local CDA development provider
+A SwiftUI app for macOS 15 and later. It runs the local CirclePost development provider
 ([`server/`](../server/README.md)) in its own process and shows what
 happens in it:
 
@@ -36,7 +36,7 @@ TLS comes in S15.
 
 | Target | Content |
 |---|---|
-| `CircleMonitorKit` | `ProviderHost` (provider, HTTP listener and optional test control listener in this process), `ActivityLog` (request log and counters), `MonitorModel` (observable state for the interface), German labels, the embedded capabilities fixture (edition 0.1.0-draft.22). Builds on Linux too; CI tests it there. |
+| `CircleMonitorKit` | `ProviderHost` (provider, HTTP listener and optional test control listener in this process), `ActivityLog` (request log and counters), `MonitorModel` (observable state for the interface), German labels, the embedded capabilities fixture (edition 0.1.0-draft.23). Builds on Linux too; CI tests it there. |
 | `CircleMonitor` | The SwiftUI app (macOS only): sidebar with provider status and Circles, request table, Circle detail with member table, toolbar and menu for start/stop, clock and database restart. |
 
 ## Run
@@ -55,7 +55,7 @@ The settings (Cmd-,) choose the listen address and port (default
 `127.0.0.1:8787`), the origin the clients pin (default
 `https://provider.example:8443`), an optional loopback test control port and
 the data directory (default: a new temporary directory per start). The
-provider always offers the baseline of edition 0.1.0-draft.22
+provider always offers the baseline of edition 0.1.0-draft.23
 (`capabilities-core.json`). A data directory written by an earlier edition is
 refused at start (fresh stores only, no migration).
 

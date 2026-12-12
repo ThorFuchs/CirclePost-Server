@@ -1,4 +1,4 @@
-// circle-provider: the local CDA development provider in Swift.
+// circle-provider: the local CirclePost development provider in Swift.
 //
 //   circle-provider --capabilities <capabilities-core.json> [--origin https://...]
 //     [--host 127.0.0.1] [--port N] [--dir path] [--control-port N]
@@ -60,7 +60,7 @@ let controlPort = argument("control-port").flatMap { Int($0) }
 let clock = ProviderClock()
 let provider: CircleProvider
 do {
-    // The fixture must be edition 0.1.0-draft.22; a store of another schema
+    // The fixture must be edition 0.1.0-draft.23; a store of another schema
     // version (an earlier edition) is refused, never migrated.
     let capabilities = try Capabilities(fixture: [UInt8](try Data(contentsOf: URL(fileURLWithPath: capabilitiesPath))),
                                         origin: origin)
@@ -85,7 +85,7 @@ actor Startup {
         guard !printed, let l = self.listen, !wantsControl || self.control != nil else { return }
         printed = true
         var fields = [
-            ("kind", jsonString("cda-s04-local-provider")), ("origin", jsonString(origin)),
+            ("kind", jsonString("circlepost-s04-local-provider")), ("origin", jsonString(origin)),
             ("listen", jsonString("http://\(host):\(l)")),
         ]
         if let c = self.control { fields.append(("control", jsonString("http://127.0.0.1:\(c)"))) }

@@ -1,8 +1,8 @@
 // swift-tools-version: 6.4
-// Local CDA development provider in Swift: a port of the Node S04 local
-// provider harness of Circle-Delivery-API (providers/cloudflare/
-// local-provider, edition 0.1.0-draft.22) to Hummingbird and Swift-SQLite.
-// It serves the CDA Core/Pull surface on the loopback interface (later: the
+// Local CirclePost development provider in Swift: a port of the Node S04 local
+// provider harness of CirclePost-Spec (providers/cloudflare/
+// local-provider, edition 0.1.0-draft.23) to Hummingbird and Swift-SQLite.
+// It serves the CirclePost Core/Pull surface on the loopback interface (later: the
 // local network) so the SDKs and demo apps can run against a provider without
 // Node. A separate package, so that SDK consumers never inherit its server
 // dependencies.

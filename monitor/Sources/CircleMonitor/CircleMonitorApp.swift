@@ -1,11 +1,11 @@
-// Circle Monitor: runs the local CDA development provider and shows its
+// Circle Monitor: runs the local CirclePost development provider and shows its
 // Circles, members and requests. Metadata only.
 //
 // Development options (all optional):
 //   --start                 start the provider at launch
-//   --port N                CDA listen port (0: any free port)
+//   --port N                CirclePost listen port (0: any free port)
 //   --control-port N        also open the loopback test control listener
-//   --origin URL            the external CDA origin the clients pin
+//   --origin URL            the external CirclePost origin the clients pin
 //   --dir PATH              database directory (default: a new temporary one)
 //   --snapshot PATH         write the window as a PNG every --snapshot-after
 //                           seconds (default 5); --quit-after-snapshot quits
@@ -50,7 +50,7 @@ struct CircleMonitorApp: App {
                 case .running(let s) where log:
                     // The start line of circle-provider and the Node harness.
                     var fields: [String: Any] = [
-                        "kind": "cda-s04-local-provider", "origin": s.origin, "listen": s.listen, "dir": s.directory,
+                        "kind": "circlepost-s04-local-provider", "origin": s.origin, "listen": s.listen, "dir": s.directory,
                         "conformance": "NOT_RUN", "deployment": "NONE", "implementation": "swift-monitor",
                     ]
                     if let control = s.control { fields["control"] = control }

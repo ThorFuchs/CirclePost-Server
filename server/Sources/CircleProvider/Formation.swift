@@ -4,7 +4,7 @@ import JSON
 
 /// A formation descriptor D with its commitments C and R, validated as
 /// `validateProvisionBody` of the Node provider (src/formation-descriptor.mjs,
-/// CDA-FP-001 section 4.2). D is the seven-field routing descriptor: no
+/// CP-FP-001 section 4.2). D is the seven-field routing descriptor: no
 /// CircleID, which the provider generates (CDA-E04).
 struct ValidatedDescriptor: Sendable {
     struct RosterMember: Sendable {
@@ -16,7 +16,7 @@ struct ValidatedDescriptor: Sendable {
     var creatorMemberID: String
     var formationID: String
     var formationProfile: String
-    var providerOrigin: String
+    var deliveryOrigin: String
     var issuedAt: Int64
     var expiresAt: Int64
     var roster: [RosterMember]
@@ -28,11 +28,11 @@ struct ValidatedDescriptor: Sendable {
 }
 
 enum Formation {
-    static let profile = "cda-formation-async-v1"
+    static let profile = "circlepost-formation-async-v1"
     static let seconds: Int64 = 86400
     static let terminalGrace: Int64 = 300
     private static let descriptorFields = ["creatorMemberID", "expiresAt", "formationID", "formationProfile",
-                                           "issuedAt", "providerOrigin", "roster"]
+                                           "issuedAt", "deliveryOrigin", "roster"]
     private static let fullFields = descriptorFields + ["formationContextCommitment", "rosterCommitment"]
 
     /// The closed wire shape in canonical form, independent of the semantic
@@ -40,7 +40,7 @@ enum Formation {
     private static func shape(_ bytes: [UInt8], checkRosterSize: Bool) -> JSONObject? {
         guard let value = try? StrictJSON.parse(bytes), let v = value.exactObject(fullFields),
               v["creatorMemberID"]?.stringValue != nil,
-              v["formationID"]?.stringValue != nil, v["providerOrigin"]?.stringValue != nil,
+              v["formationID"]?.stringValue != nil, v["deliveryOrigin"]?.stringValue != nil,
               v["formationProfile"]?.stringValue == profile,
               let issuedAt = v["issuedAt"]?.safeInteger, issuedAt <= Syntax.maxTime,
               let expiresAt = v["expiresAt"]?.safeInteger, expiresAt <= Syntax.maxTime,
@@ -69,7 +69,7 @@ enum Formation {
         let issuedAt = full["issuedAt"]!.safeInteger!, expiresAt = full["expiresAt"]!.safeInteger!
         guard Base64.canonicalURL(s("formationID"), count: 16) != nil,
               Base64.canonicalURL(s("creatorMemberID"), count: 16) != nil,
-              originValid(s("providerOrigin")),
+              originValid(s("deliveryOrigin")),
               Base64.canonicalURL(s("formationContextCommitment"), count: 32) != nil,
               Base64.canonicalURL(s("rosterCommitment"), count: 32) != nil,
               expiresAt - issuedAt == seconds
@@ -99,7 +99,7 @@ enum Formation {
         do {
             descriptor = try StrictJSON.object(descriptorFields.map { ($0, full[$0]!) })
             descriptorJCS = try StrictJSON.canonical(descriptor)
-            preimage = Array("CDA/1/roster-commitment\0".utf8) + (try StrictJSON.canonical(StrictJSON.object([
+            preimage = Array("CirclePost/1/roster-commitment\0".utf8) + (try StrictJSON.canonical(StrictJSON.object([
                 ("descriptor", descriptor), ("formationContextCommitment", full["formationContextCommitment"]!),
             ])))
         } catch { throw .unavailable }
@@ -107,7 +107,7 @@ enum Formation {
         guard r == s("rosterCommitment") else { throw .semantic }
         return ValidatedDescriptor(
             creatorMemberID: s("creatorMemberID"), formationID: s("formationID"),
-            formationProfile: s("formationProfile"), providerOrigin: s("providerOrigin"),
+            formationProfile: s("formationProfile"), deliveryOrigin: s("deliveryOrigin"),
             issuedAt: issuedAt, expiresAt: expiresAt, roster: roster,
             formationContextCommitment: s("formationContextCommitment"), rosterCommitment: r,
             descriptorJCS: descriptorJCS, fullJCS: bytes)
@@ -123,7 +123,7 @@ enum Formation {
     static func checkFirstProvision(_ d: ValidatedDescriptor, origin: String, formationID: String, memberID: String,
                                     keyID: String, now: Int64) throws(Denial) {
         let creator = d.roster.first { $0.memberID == d.creatorMemberID }!
-        guard origin == d.providerOrigin, formationID == d.formationID, memberID == d.creatorMemberID,
+        guard origin == d.deliveryOrigin, formationID == d.formationID, memberID == d.creatorMemberID,
               keyID == creator.keyID else { throw .failed }
         if d.issuedAt > now { throw .semantic }
         if now >= d.expiresAt { throw Denial(410, "formation_expired") }
@@ -137,7 +137,7 @@ enum Formation {
                                     keyID: String) -> [UInt8]? {
         guard let value = try? StrictJSON.parse(bytes), case .object(let v) = value,
               let roster = v["roster"]?.arrayValue, v["circleID"] == nil, v["formationID"]?.stringValue == formationID,
-              v["providerOrigin"]?.stringValue == origin, v["creatorMemberID"]?.stringValue == memberID
+              v["deliveryOrigin"]?.stringValue == origin, v["creatorMemberID"]?.stringValue == memberID
         else { return nil }
         let matches = roster.filter { $0.objectValue?["memberID"]?.stringValue == memberID }
         guard matches.count == 1, let k = matches[0].objectValue?["authorizationKey"]?.objectValue,

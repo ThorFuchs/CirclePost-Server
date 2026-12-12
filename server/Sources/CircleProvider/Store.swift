@@ -4,14 +4,16 @@ import SQLiteSwift
 /// Circle-scoped table keyed by circle_id. The Node provider keeps one file
 /// per Circle plus a namespace file; the rows and their meaning are the same.
 ///
-/// Schema version 2 (draft.22, CDA-E04) is a fresh-store schema: the
+/// Schema version 2 (draft.22, CDA-E04) introduced a fresh-store schema: the
 /// namespace holds only current records, FormationID -> Provider-generated
 /// CircleID, with no tombstone and no lifetime ledger. A store written by an
 /// earlier version (draft.20, user_version 1) is refused, never migrated.
+/// Version 3 (draft.23, CP-E01) keeps the tables; a draft.22 store that holds
+/// Circles is refused, because every label changed.
 enum Store {
     static let fileName = "circle-provider.sqlite"
     /// The store's `PRAGMA user_version`.
-    static let schemaVersion = 2
+    static let schemaVersion = 3
 
     static let migrations = [
         // Version 1 was the draft.20 schema (client-chosen CircleIDs and
@@ -25,6 +27,17 @@ enum Store {
                     "the store holds an earlier schema (draft.20); fresh stores only, no migration")
             }
             try t.executeScript(schema)
+        },
+        // Version 3 is CirclePost edition 0.1.0-draft.23 (CP-E01): the same
+        // tables, but every label changed, so Circles formed under draft.22
+        // cannot continue. An empty version 2 store passes; one that holds
+        // Circles is refused, never migrated.
+        SQLiteMigration(version: 3, name: "circlepost-local-server-draft23") { (t: SQLiteTransaction) throws(SQLiteError) in
+            let rows = try t.query("SELECT 1 FROM circle_records LIMIT 1")
+            guard rows.isEmpty else {
+                throw SQLiteError.invalidConfiguration(
+                    "the store holds Circles of edition 0.1.0-draft.22; fresh stores only, no migration")
+            }
         },
     ]
 

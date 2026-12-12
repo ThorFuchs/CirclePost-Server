@@ -46,7 +46,7 @@ struct Engine {
         self.generateCircleID = generateCircleID
     }
 
-    /// A Provider-assigned CircleID (CDA-FP-001 §6.1): 16 octets from a
+    /// A Provider-assigned CircleID (CP-FP-001 §6.1): 16 octets from a
     /// CSPRNG, canonical unpadded base64url, not derived from any request field.
     static func randomCircleID() -> String {
         SymmetricKey(size: .bits128).withUnsafeBytes { Base64.url(Array($0)) }
@@ -763,7 +763,7 @@ extension Engine {
     // MARK: - Retirement
 
     /// Private maintenance, never reachable over HTTP: logical retirement of
-    /// a terminal Circle (CDA-RT-001) once every proof, receipt and retention
+    /// a terminal Circle (CP-RT-001) once every proof, receipt and retention
     /// window has ended, as `retireCommittedCircle` and
     /// `NamespaceAdmission.retire` of the Node provider. All rows of the
     /// Circle and its namespace record are deleted: no tombstone remains,

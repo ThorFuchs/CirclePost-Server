@@ -6,7 +6,7 @@ import Logging
 import NIOCore
 import Synchronization
 
-/// One answered CDA request as the wire saw it: method, raw target, status
+/// One answered CirclePost request as the wire saw it: method, raw target, status
 /// and problem code. Never a header value or a body.
 public struct RequestLogEntry: Sendable {
     public var method: String
@@ -90,10 +90,10 @@ final class ListenAuthorities: Sendable {
     func contains(_ name: String) -> Bool { names.withLock { $0.contains(name) } }
 }
 
-/// Test control on a separate loopback listener; never part of the CDA
+/// Test control on a separate loopback listener; never part of the CirclePost
 /// surface. POST /clock {"advanceSeconds":n} moves the provider clock
 /// forward; POST /restart closes and reopens the database; GET /clock reads
-/// the clock. Callers quiesce CDA traffic first.
+/// the clock. Callers quiesce CirclePost traffic first.
 public enum ControlServer {
     public static func application(
         provider: CircleProvider, clock: ProviderClock, port: Int = 0,

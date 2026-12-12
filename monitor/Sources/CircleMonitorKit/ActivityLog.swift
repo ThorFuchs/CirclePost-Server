@@ -5,7 +5,7 @@ public struct ActivityEntry: Identifiable, Sendable, Hashable {
     public var id: Int
     public var event: ProviderEvent
 
-    /// A CDA denial (4xx) or a provider failure (5xx).
+    /// A CirclePost denial (4xx) or a provider failure (5xx).
     public var isDenied: Bool { event.status >= 400 }
 }
 

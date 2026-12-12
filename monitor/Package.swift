@@ -1,5 +1,5 @@
 // swift-tools-version: 6.4
-// Circle Monitor: a macOS app that runs the local CDA development provider
+// Circle Monitor: a macOS app that runs the local CirclePost development provider
 // (../provider) and shows what happens in it: which Circles exist, their
 // state and members, and every answered request. Metadata only: it never
 // shows a message payload, a key or a signature, and the provider never

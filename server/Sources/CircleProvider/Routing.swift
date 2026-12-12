@@ -1,4 +1,4 @@
-/// The CDA operations, as the request target names them.
+/// The CirclePost operations, as the request target names them.
 enum RouteKind: String, Sendable {
     case discovery, provision, activate, abort, head, append, fetch, leave
     case rotationRegister = "rotation-register"

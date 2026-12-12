@@ -9,7 +9,7 @@ import FoundationNetworking
 func event(_ operation: String?, circle: String? = "C", member: String? = nil, status: Int,
            time: Int64 = 100, bytes: Int? = nil) -> ProviderEvent {
     ProviderEvent(time: time, method: "POST", operation: operation, circleID: circle, memberID: member,
-                  status: status, problemCode: status >= 400 ? "cda.x" : nil, sequence: nil,
+                  status: status, problemCode: status >= 400 ? "circlepost.x" : nil, sequence: nil,
                   payloadBytes: bytes, circleState: nil)
 }
 
@@ -49,7 +49,7 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         #expect(Labels.operation("rotation-register") == "Schlüsselrotation")
         #expect(Labels.operation(nil) == "—")
         #expect(Labels.circleState("closed") == "Geschlossen")
-        #expect(Labels.problem("cda.head_changed") == "head_changed")
+        #expect(Labels.problem("circlepost.head_changed") == "head_changed")
         #expect(Labels.shortID("ABCDEFGHIJKLMNOPQRSTUw") == "ABCDEFGH…")
         #expect(Labels.bytes(512) == "512 B" && Labels.bytes(2048) == "2.0 KiB")
         #expect(Labels.offset(0) == "keiner" && Labels.offset(90_061) == "+1 d 1 h 1 min 1 s")
@@ -59,10 +59,10 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         #expect(Labels.time(0, now: noon, timeZone: utc) == "01.01.1970 00:00:00")
     }
 
-    @Test func theBundledFixtureIsTheSDKFixture() throws {
-        let sdk = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../vendor/circlepost-sdk-draft22/capabilities-core.json").standardized
-        #expect(ProviderHost.bundledCapabilities() == [UInt8](try Data(contentsOf: sdk)))
+    @Test func theBundledFixtureIsTheSpecFixture() throws {
+        let spec = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../vendor/circlepost-spec/capabilities-core.json").standardized
+        #expect(ProviderHost.bundledCapabilities() == [UInt8](try Data(contentsOf: spec)))
     }
 }
 
@@ -90,7 +90,7 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
 
         var (status, body) = try await request("GET", session.listen + "/v1/capabilities")
         #expect(status == 200)
-        #expect(String(decoding: body, as: UTF8.self).contains("\"protocol\":\"CDA\""))
+        #expect(String(decoding: body, as: UTF8.self).contains("\"protocol\":\"CirclePost\""))
         let circleID = "AAAAAAAAAAAAAAAAAAAAAA"
         (status, _) = try await request("GET", session.listen + "/v1/circles/\(circleID)/head")
         #expect(status == 401)
@@ -106,7 +106,7 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         #expect(model.log.totalRequests == 2 && model.log.deniedRequests == 1)
         let entries = model.log.entries()
         #expect(entries.map(\.event.operation) == ["head", "discovery"])
-        #expect(entries[0].event.problemCode == "cda.authentication_failed")  // an unknown Circle
+        #expect(entries[0].event.problemCode == "circlepost.authentication_failed")  // an unknown Circle
         #expect(model.log.circles[circleID]?.denied == 1)
 
         await model.restartStore()

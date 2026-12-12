@@ -52,8 +52,8 @@ public struct ProviderResponse: Sendable {
     static func problem(_ denial: Denial) -> ProviderResponse {
         let title: String
         switch (denial.status, denial.code) {
-        case (_, "cda.authentication_required"): title = "Authentication required."
-        case (_, "cda.resource_not_found"): title = "Resource not found."
+        case (_, "circlepost.authentication_required"): title = "Authentication required."
+        case (_, "circlepost.resource_not_found"): title = "Resource not found."
         case (401, _): title = "Authentication failed."
         case (503, _): title = "Provider unavailable."
         default: title = "Request denied."
@@ -64,7 +64,7 @@ public struct ProviderResponse: Sendable {
         ]
         members += denial.extra
         var headers = [ProviderHeader("Cache-Control", "no-store")]
-        if denial.status == 401 { headers.append(ProviderHeader("WWW-Authenticate", "CDA-Signature realm=\"cda-v1\"")) }
+        if denial.status == 401 { headers.append(ProviderHeader("WWW-Authenticate", "CirclePost-Signature realm=\"circlepost-v1\"")) }
         if denial.status == 429, let retryAfter = denial.retryAfter {
             headers.append(ProviderHeader("Retry-After", String(retryAfter)))
         }
@@ -74,7 +74,7 @@ public struct ProviderResponse: Sendable {
     }
 }
 
-/// A CDA problem answer. Thrown inside the provider so that each check reads
+/// A CirclePost problem answer. Thrown inside the provider so that each check reads
 /// like the protocol text; it never escapes `CircleProvider.handle`.
 struct Denial: Error, Sendable {
     var status: Int
@@ -84,7 +84,7 @@ struct Denial: Error, Sendable {
 
     init(_ status: Int, _ code: String, extra: [(String, WireJSON)] = [], retryAfter: Int64? = nil) {
         self.status = status
-        self.code = "cda." + code
+        self.code = "circlepost." + code
         self.extra = extra
         self.retryAfter = retryAfter
     }
@@ -92,7 +92,7 @@ struct Denial: Error, Sendable {
     static var invalid: Denial { Denial(400, "invalid_request") }
     static var failed: Denial { Denial(401, "authentication_failed") }
     static var notFound: Denial { Denial(404, "resource_not_found") }
-    static var unavailable: Denial { Denial(503, "provider_unavailable") }
+    static var unavailable: Denial { Denial(503, "delivery_service_unavailable") }
     static var semantic: Denial { Denial(422, "semantic_error") }
     static var signatureExpired: Denial { Denial(401, "signature_expired") }
 }

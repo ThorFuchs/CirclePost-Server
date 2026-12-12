@@ -49,13 +49,13 @@ public enum Labels {
         }
     }
 
-    /// The problem code without its `cda.` prefix.
+    /// The problem code without its `circlepost.` prefix.
     public static func problem(_ code: String?) -> String {
         guard let code else { return "" }
-        return code.hasPrefix("cda.") ? String(code.dropFirst(4)) : code
+        return code.hasPrefix("circlepost.") ? String(code.dropFirst("circlepost.".count)) : code
     }
 
-    /// The first characters of a 22-character CDA identifier.
+    /// The first characters of a 22-character CirclePost identifier.
     public static func shortID(_ id: String?, length: Int = 8) -> String {
         guard let id else { return "—" }
         return id.count > length ? String(id.prefix(length)) + "…" : id

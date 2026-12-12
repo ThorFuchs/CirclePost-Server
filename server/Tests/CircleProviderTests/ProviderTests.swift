@@ -9,7 +9,7 @@ import Testing
 // MARK: - Test client
 
 /// A member with its own Ed25519 authorization key, signing requests as the
-/// CDA request proof profile asks (RFC 9421 + RFC 9530).
+/// CirclePost request proof profile asks (RFC 9421 + RFC 9530).
 struct TestMember {
     let memberID = randomID()
     let keyID = randomID()
@@ -29,9 +29,9 @@ func signed(_ member: TestMember, keyID: String? = nil, key: Curve25519.Signing.
     let keyID = keyID ?? member.keyID, key = key ?? member.key
     let body = json ?? octets
     let contentType = json != nil ? "application/json" : "application/octet-stream"
-    var components = ["\"@method\"", "\"@target-uri\"", "\"cda-member-id\""]
-    var base = ["\"@method\": \(method)", "\"@target-uri\": \(origin)\(target)", "\"cda-member-id\": \(member.memberID)"]
-    var headers = [ProviderHeader("Host", "provider.example:8443"), ProviderHeader("CDA-Member-ID", member.memberID)]
+    var components = ["\"@method\"", "\"@target-uri\"", "\"circlepost-member-id\""]
+    var base = ["\"@method\": \(method)", "\"@target-uri\": \(origin)\(target)", "\"circlepost-member-id\": \(member.memberID)"]
+    var headers = [ProviderHeader("Host", "provider.example:8443"), ProviderHeader("CirclePost-Member-ID", member.memberID)]
     if let body {
         let digest = "sha-256=:" + Data(SHA256.hash(data: body)).base64EncodedString() + ":"
         components += ["\"content-digest\";sf", "\"content-type\""]
@@ -40,11 +40,11 @@ func signed(_ member: TestMember, keyID: String? = nil, key: Curve25519.Signing.
                     ProviderHeader("Content-Length", String(body.count))]
     }
     if let messageID {
-        components.append("\"cda-message-id\"")
-        base.append("\"cda-message-id\": \(messageID)")
-        headers.append(ProviderHeader("CDA-Message-ID", messageID))
+        components.append("\"circlepost-message-id\"")
+        base.append("\"circlepost-message-id\": \(messageID)")
+        headers.append(ProviderHeader("CirclePost-Message-ID", messageID))
     }
-    let params = "(" + components.joined(separator: " ") + ");created=\(now);expires=\(now + 60);keyid=\"\(keyID)\";nonce=\"\(nonce)\";tag=\"cda-v1\""
+    let params = "(" + components.joined(separator: " ") + ");created=\(now);expires=\(now + 60);keyid=\"\(keyID)\";nonce=\"\(nonce)\";tag=\"circlepost-v1\""
     base.append("\"@signature-params\": \(params)")
     let signature = try key.signature(for: Array(base.joined(separator: "\n").utf8))
     headers += [ProviderHeader("Signature-Input", "sig=" + params),
@@ -69,11 +69,11 @@ func provisionBody(members: [TestMember], issuedAt: Int64, formationID: String =
     let d: [(String, JSON)] = [
         ("creatorMemberID", .string(members[0].memberID)),
         ("expiresAt", .number(JSONNumber(integer: issuedAt + 86400))), ("formationID", .string(formationID)),
-        ("formationProfile", "cda-formation-async-v1"), ("issuedAt", .number(JSONNumber(integer: issuedAt))),
-        ("providerOrigin", .string(origin)), ("roster", .array(roster)),
+        ("formationProfile", "circlepost-formation-async-v1"), ("issuedAt", .number(JSONNumber(integer: issuedAt))),
+        ("deliveryOrigin", .string(origin)), ("roster", .array(roster)),
     ]
     let c = randomID(32)
-    let preimage = Array("CDA/1/roster-commitment\0".utf8) + (try StrictJSON.canonical(StrictJSON.object([
+    let preimage = Array("CirclePost/1/roster-commitment\0".utf8) + (try StrictJSON.canonical(StrictJSON.object([
         ("descriptor", try StrictJSON.object(d)), ("formationContextCommitment", .string(c)),
     ])))
     let r = Base64.url(Array(SHA256.hash(data: preimage)))
@@ -87,13 +87,13 @@ func object(_ response: ProviderResponse) throws -> JSONObject {
     return o
 }
 
-/// The SDK's copy of the discovery fixture (the same bytes as CDA's
+/// The SDK's copy of the discovery fixture (the same bytes as CirclePost's
 /// protocol/fixtures/capabilities-core.json); CIRCLE_CAPABILITIES_FIXTURE
-/// names another file, such as the one of a CDA checkout.
+/// names another file, such as the one of a CirclePost checkout.
 func fixtureBytes() throws -> [UInt8] {
     let fixture = ProcessInfo.processInfo.environment["CIRCLE_CAPABILITIES_FIXTURE"].map(URL.init(fileURLWithPath:))
         ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../vendor/circlepost-sdk-draft22/capabilities-core.json").standardized
+            .appendingPathComponent("../../../vendor/circlepost-spec/capabilities-core.json").standardized
     return [UInt8](try Data(contentsOf: fixture))
 }
 
@@ -174,29 +174,29 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         let id = randomID()
         #expect(code("GET", "/v1/capabilities") == "discovery")
         #expect(code("GET", "/v1/circles/\(id)/messages?after=0&limit=5") == "fetch")
-        #expect(code("GET", "/v1/circles/\(id)/messages?after=01") == "400 cda.invalid_request")
-        #expect(code("GET", "/v1/circles/\(id)/messages?after=0&limit=0") == "400 cda.invalid_request")
-        #expect(code("POST", "/v1/circles/\(id)/messages?atHead=18446744073709551615") == "400 cda.invalid_request")
+        #expect(code("GET", "/v1/circles/\(id)/messages?after=01") == "400 circlepost.invalid_request")
+        #expect(code("GET", "/v1/circles/\(id)/messages?after=0&limit=0") == "400 circlepost.invalid_request")
+        #expect(code("POST", "/v1/circles/\(id)/messages?atHead=18446744073709551615") == "400 circlepost.invalid_request")
         #expect(code("POST", "/v1/circles/\(id)/messages?atHead=18446744073709551614") == "append")
-        #expect(code("GET", "/v1/circles/\(id)/head?x=1") == "400 cda.invalid_request")
-        #expect(code("GET", "/v1/circles/\(id)/welcomes") == "404 cda.resource_not_found")
-        #expect(code("GET", "/v1/circles/\(id)/read-markers/x") == "404 cda.resource_not_found")
-        #expect(code("GET", "/v1/circles/abc/head") == "400 cda.invalid_request")
-        #expect(code("PATCH", "/v1/circles/\(id)") == "404 cda.resource_not_found")
+        #expect(code("GET", "/v1/circles/\(id)/head?x=1") == "400 circlepost.invalid_request")
+        #expect(code("GET", "/v1/circles/\(id)/welcomes") == "404 circlepost.resource_not_found")
+        #expect(code("GET", "/v1/circles/\(id)/read-markers/x") == "404 circlepost.resource_not_found")
+        #expect(code("GET", "/v1/circles/abc/head") == "400 circlepost.invalid_request")
+        #expect(code("PATCH", "/v1/circles/\(id)") == "404 circlepost.resource_not_found")
         // Draft.22 (CDA-E04): the formation operations live under the
         // FormationID; their draft.20 paths are unassigned.
         #expect(code("PUT", "/v1/formations/\(id)") == "provision")
         #expect(code("POST", "/v1/formations/\(id)/activation") == "activate")
         #expect(code("POST", "/v1/formations/\(id)/formation-abort") == "abort")
-        #expect(code("PUT", "/v1/circles/\(id)") == "404 cda.resource_not_found")
-        #expect(code("POST", "/v1/circles/\(id)/activation") == "404 cda.resource_not_found")
-        #expect(code("POST", "/v1/circles/\(id)/formation-abort") == "404 cda.resource_not_found")
-        #expect(code("GET", "/v1/formations/\(id)/head") == "404 cda.resource_not_found")
-        #expect(code("PUT", "/v1/formations/abc") == "400 cda.invalid_request")
+        #expect(code("PUT", "/v1/circles/\(id)") == "404 circlepost.resource_not_found")
+        #expect(code("POST", "/v1/circles/\(id)/activation") == "404 circlepost.resource_not_found")
+        #expect(code("POST", "/v1/circles/\(id)/formation-abort") == "404 circlepost.resource_not_found")
+        #expect(code("GET", "/v1/formations/\(id)/head") == "404 circlepost.resource_not_found")
+        #expect(code("PUT", "/v1/formations/abc") == "400 circlepost.invalid_request")
         let route = try? Routing.classify(method: "POST", target: "/v1/formations/\(id)/activation")
         #expect(route?.formationID == id && route?.circleID == "")
-        #expect(code("GET", "/" + String(repeating: "a", count: 4096)) == "414 cda.invalid_request")
-        #expect(code("GET", "/v1//capabilities") == "400 cda.invalid_request")
+        #expect(code("GET", "/" + String(repeating: "a", count: 4096)) == "414 circlepost.invalid_request")
+        #expect(code("GET", "/v1//capabilities") == "400 circlepost.invalid_request")
     }
 
     @Test func wireJSONSpellsLikeJSONStringify() {
@@ -237,7 +237,7 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(Base64.canonicalURL(circleID, count: 16) != nil && circleID != p.formationID)
         let circle = "/v1/circles/\(circleID)"
         r = await provider.handle(provision)
-        #expect(r.status == 401 && r.problemCode == "cda.nonce_replayed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.nonce_replayed")
         // The creator's retry with a fresh proof answers the formation status
         // with the same CircleID.
         r = await provider.handle(try signed(alice, now: now, "PUT", formation, json: p.body))
@@ -245,13 +245,13 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(try object(r)["circleID"]?.stringValue == circleID)
         // The CircleID is not a FormationID, and the FormationID is not a Circle.
         r = await provider.handle(try signed(alice, now: now, "PUT", "/v1/formations/\(circleID)", json: p.body))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         r = await provider.handle(try signed(alice, now: now, "GET", "/v1/circles/\(p.formationID)/head"))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
 
         // Before activation only formation operations are open.
         r = await provider.handle(try signed(bob, now: now, "GET", circle + "/head"))
-        #expect(r.status == 403 && r.problemCode == "cda.authorization_key_inactive")
+        #expect(r.status == 403 && r.problemCode == "circlepost.authorization_key_inactive")
 
         let confirmation = Array("{\"formationID\":\"\(p.formationID)\",\"rosterCommitment\":\"\(p.commitment)\"}".utf8)
         r = await provider.handle(try signed(alice, now: now, "POST", formation + "/activation", json: confirmation))
@@ -275,16 +275,16 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         r = await provider.handle(try append(alice, "hello", 0, messageID))
         #expect(r.status == 200)
         r = await provider.handle(try append(alice, "other", 0, messageID))
-        #expect(r.status == 409 && r.problemCode == "cda.message_id_conflict")
+        #expect(r.status == 409 && r.problemCode == "circlepost.message_id_conflict")
         r = await provider.handle(try append(bob, "late", 0, "m1.\(now).\(randomID())"))
-        #expect(r.status == 409 && r.problemCode == "cda.head_changed")
+        #expect(r.status == 409 && r.problemCode == "circlepost.head_changed")
         r = await provider.handle(try signed(bob, now: now, "GET", circle + "/messages?after=0"))
         #expect(r.status == 200)
         let fetched = try object(r)
         #expect(fetched["headAtRead"]?.stringValue == "1")
         #expect(fetched["messages"]?.arrayValue?.first?.objectValue?["payload"]?.stringValue == Base64.url(Array("hello".utf8)))
         r = await provider.handle(try signed(bob, now: now, "GET", circle + "/messages?after=2"))
-        #expect(r.status == 400 && r.problemCode == "cda.cursor_ahead")
+        #expect(r.status == 400 && r.problemCode == "circlepost.cursor_ahead")
 
         // A restart keeps everything: the store is the only state.
         try await provider.restart()
@@ -297,7 +297,7 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(r.status == 200)
         #expect(try object(r)["finalHead"]?.stringValue == "1")
         r = await provider.handle(try append(bob, "after", 1, "m1.\(now).\(randomID())"))
-        #expect(r.status == 410 && r.problemCode == "cda.circle_closed")
+        #expect(r.status == 410 && r.problemCode == "circlepost.circle_closed")
         r = await provider.handle(try signed(bob, now: now, "GET", circle + "/head"))
         #expect(try object(r)["state"]?.stringValue == "closed")
         await provider.close()
@@ -312,24 +312,24 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         let formation = "/v1/formations/\(p.formationID)"
         // A proof created more than 300 s ago.
         var r = await provider.handle(try signed(alice, now: now - 400, "PUT", formation, json: p.body))
-        #expect(r.status == 401 && r.problemCode == "cda.signature_expired")
+        #expect(r.status == 401 && r.problemCode == "circlepost.signature_expired")
         // A key that is not the one the descriptor names.
         r = await provider.handle(try signed(alice, key: Curve25519.Signing.PrivateKey(), now: now, "PUT",
                                              formation, json: p.body))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         // A path FormationID other than the descriptor's.
         r = await provider.handle(try signed(alice, now: now, "PUT", "/v1/formations/\(randomID())", json: p.body))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         // Nothing of these denials reserved anything.
         #expect(try await provider.overview().circles.isEmpty)
         let circleID = try await provision(provider, p, creator: alice, now: now)
         // An outsider cannot read the Circle.
         r = await provider.handle(try signed(TestMember(), now: now, "GET", "/v1/circles/\(circleID)/head"))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         // The formation expires after 24 hours; then the Circle is gone for its members.
         clock.advance(86400 + 301)
         r = await provider.handle(try signed(bob, now: clock.now, "GET", "/v1/circles/\(circleID)/head"))
-        #expect(r.status == 404 && r.problemCode == "cda.resource_not_found")
+        #expect(r.status == 404 && r.problemCode == "circlepost.resource_not_found")
         await provider.close()
     }
 }
@@ -345,7 +345,7 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         // A body with a circleID names no creator key: generic 401.
         let p = try provisionBody(members: [alice, bob], issuedAt: now, extra: [("circleID", .string(randomID()))])
         let r = await provider.handle(try signed(alice, now: now, "PUT", "/v1/formations/\(p.formationID)", json: p.body))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         #expect(try await provider.overview().circles.isEmpty)
         await provider.close()
     }
@@ -360,12 +360,12 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         // Same creator key, different descriptor for the same FormationID.
         let other = try provisionBody(members: [alice, bob], issuedAt: now - 1, formationID: p.formationID)
         var r = await provider.handle(try signed(alice, now: now, "PUT", "/v1/formations/\(p.formationID)", json: other.body))
-        #expect(r.status == 409 && r.problemCode == "cda.circle_conflict")
+        #expect(r.status == 409 && r.problemCode == "circlepost.circle_conflict")
         // Another key: the stored creator key decides, generic 401.
         let mallory = TestMember()
         let foreign = try provisionBody(members: [mallory, bob], issuedAt: now, formationID: p.formationID)
         r = await provider.handle(try signed(mallory, now: now, "PUT", "/v1/formations/\(p.formationID)", json: foreign.body))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         // The record is unchanged.
         let circles = try await provider.overview().circles
         #expect(circles.map(\.circleID) == [circleID] && circles.map(\.formationID) == [p.formationID])
@@ -382,7 +382,7 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         _ = try await provision(provider, try provisionBody(members: [alice, bob], issuedAt: now), creator: alice, now: now)
         let second = try provisionBody(members: [alice, bob], issuedAt: now)
         let r = await provider.handle(try signed(alice, now: now, "PUT", "/v1/formations/\(second.formationID)", json: second.body))
-        #expect(r.status == 503 && r.problemCode == "cda.provider_unavailable")
+        #expect(r.status == 503 && r.problemCode == "circlepost.delivery_service_unavailable")
         #expect(try await provider.overview().circles.count == 1)
         await provider.close()
     }
@@ -431,9 +431,9 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(try await provider.retire(circleID: circleID) == .retired)
         let later = clock.now
         r = await provider.handle(try signed(bob, now: later, "GET", "/v1/circles/\(circleID)/head"))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
         r = await provider.handle(try signed(bob, now: later, "POST", "/v1/formations/\(p.formationID)/activation", json: binding))
-        #expect(r.status == 401 && r.problemCode == "cda.authentication_failed")
+        #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
 
         // The same FormationID now provisions an unrelated Circle with a new CircleID.
         let again = try provisionBody(members: [alice, bob], issuedAt: later, formationID: p.formationID)
@@ -441,7 +441,7 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(next != circleID)
         // A stale abort of the former formation carries the old R.
         r = await provider.handle(try signed(bob, now: later, "POST", "/v1/formations/\(p.formationID)/formation-abort", json: binding))
-        #expect(r.status == 409 && r.problemCode == "cda.roster_commitment_conflict")
+        #expect(r.status == 409 && r.problemCode == "circlepost.roster_commitment_conflict")
         await provider.close()
     }
 
@@ -493,9 +493,9 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
 
     @Test func theFixtureMustBeDraft22WithTheLiveCeilingOnly() throws {
         let capabilities = try Capabilities(fixture: try fixtureBytes(), origin: origin)
-        #expect(Capabilities.edition == "0.1.0-draft.22" && capabilities.offer.maxLiveCircles == 100)
+        #expect(Capabilities.edition == "0.1.0-draft.23" && capabilities.offer.maxLiveCircles == 100)
         #expect(throws: ServiceOffer.Invalid.self) {
-            try Capabilities(fixture: try fixtureText { $0.replacingOccurrences(of: "0.1.0-draft.22", with: "0.1.0-draft.20") },
+            try Capabilities(fixture: try fixtureText { $0.replacingOccurrences(of: "0.1.0-draft.23", with: "0.1.0-draft.20") },
                              origin: origin)
         }
         #expect(throws: ServiceOffer.Invalid.self) {

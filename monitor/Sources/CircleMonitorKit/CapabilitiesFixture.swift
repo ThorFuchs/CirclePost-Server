@@ -1,14 +1,14 @@
-/// The discovery fixture `capabilities-core.json` of edition 0.1.0-draft.22,
-/// byte for byte (SHA-256 f6477a84…889a, the same bytes as the CDA
-/// repository's protocol/fixtures copy and the SDK test fixture; a test
-/// compares them).
+/// The discovery fixture `capabilities-core.json` of edition 0.1.0-draft.23,
+/// byte for byte (SHA-256 d81155a3…7864, the same bytes as CirclePost-Spec
+/// test-vectors/fixtures/capabilities-core.json and vendor/circlepost-spec;
+/// a test compares them).
 /// Embedded as source so that the app needs no resource bundle; the blank
 /// line before the closing delimiter is the file's final newline.
 enum CapabilitiesFixture {
     static let bytes: [UInt8] = Array(#"""
 {
-  "protocol": "CDA",
-  "version": "0.1.0-draft.22",
+  "protocol": "CirclePost",
+  "version": "0.1.0-draft.23",
   "limits": {
     "maxMembers": 8,
     "maxMessageBytes": 65536,
@@ -55,7 +55,7 @@ enum CapabilitiesFixture {
   ],
   "supportedOptionalFeatures": [],
   "formationProfiles": [
-    "cda-formation-async-v1"
+    "circlepost-formation-async-v1"
   ],
   "namespaceCapacity": {
     "maxLiveCircles": 100
