@@ -1,0 +1,20 @@
+name: CirclePost-Server
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  swift-linux:
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: swift test --package-path server
+      # Circle Monitor kit; the SwiftUI app is macOS only.
+      - run: swift test --package-path monitor

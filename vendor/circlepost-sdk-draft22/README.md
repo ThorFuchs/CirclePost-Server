@@ -1,0 +1,1 @@
+`capabilities-core.json`: the discovery fixture of edition 0.1.0-draft.22, byte-identical to CirclePost-SDK `Tests/CircleSDKTests/Fixtures/capabilities-core.json` at commit `ae342fe`. It is replaced by the CirclePost-Spec draft.23 test vectors when the server moves to edition 0.1.0-draft.23.
