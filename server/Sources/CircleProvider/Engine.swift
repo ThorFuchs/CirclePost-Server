@@ -25,6 +25,8 @@ struct Engine {
     let now: Int64
     let keys: ValidatedKeys
     let generateCircleID: @Sendable () -> String
+    /// CP-CA-001 client admission, when the profile is configured.
+    let admission: AdmissionConfiguration?
     var note = EventNote()
 
     static let maxSequence = Int64.max - 1
@@ -38,7 +40,9 @@ struct Engine {
     static let circleIDAttempts = 4
 
     init(tx: Tx, offer: ServiceOffer, now: Int64, keys: ValidatedKeys,
-         generateCircleID: @escaping @Sendable () -> String = Engine.randomCircleID) {
+         generateCircleID: @escaping @Sendable () -> String = Engine.randomCircleID,
+         admission: AdmissionConfiguration? = nil) {
+        self.admission = admission
         self.tx = tx
         self.offer = offer
         self.now = now
@@ -81,6 +85,10 @@ struct Engine {
     /// The namespace lookup of the Node provider: formation routes resolve
     /// their FormationID, every other route its CircleID, to a current record.
     mutating func run(_ request: ProviderRequest, route: Route) throws -> ProviderResponse {
+        if route.kind == .admissionTokens {
+            guard let admission else { throw Denial.notFound }
+            return try issueAdmissionTokens(request, config: admission)
+        }
         let found = route.kind.isFormation ? try record(formationID: route.formationID)
                                            : try record(circleID: route.circleID)
         switch found?.phase {
@@ -113,8 +121,11 @@ struct Engine {
         let d = try Formation.validateProvisionBody(signed.body)
         try Formation.checkFirstProvision(d, origin: offer.origin, formationID: route.formationID,
                                           memberID: signed.memberID, keyID: signed.keyID, now: now)
+        // CP-CA-001 §5.1: after proof and descriptor, before the reservation.
+        let token = try admission.map { try admissionToken(request, config: $0) }
         let live = try tx.count("SELECT count(*) AS n FROM circle_records")
         guard live < offer.maxLiveCircles else { throw Denial.unavailable }
+        if let admission { try checkProvisionWindow(admission) }
         var circleID: String?
         for _ in 0..<Engine.circleIDAttempts where circleID == nil {
             let candidate = generateCircleID()
@@ -124,6 +135,7 @@ struct Engine {
         }
         guard let circleID else { throw ProviderFault("the CircleID generator keeps colliding with current records") }
         note.circleID = circleID
+        if let token { try spend(token, countsProvision: true) }
         let c = SQLiteValue.text(circleID)
         try tx.exec("INSERT INTO circle_records(formation_id,circle_id,phase) VALUES (?,?,'reserved')",
                     [.text(d.formationID), c])
@@ -181,7 +193,7 @@ struct Engine {
         case .leave: return try leave(m, signed, eligible)
         case .rotationRegister: return try registerRotation(signed, op)
         case .rotationConfirm: return try confirmRotation(signed, eligible)
-        case .activate, .abort, .provision: return try formationCommand(m, signed, op)
+        case .activate, .abort, .provision: return try formationCommand(m, signed, op, request)
         default: throw ProviderFault("unadmitted operation")
         }
     }
@@ -716,7 +728,7 @@ struct Engine {
         ]))
     }
 
-    private func formationCommand(_ m: Meta, _ s: SignedRequest, _ op: Operation) throws -> ProviderResponse {
+    private func formationCommand(_ m: Meta, _ s: SignedRequest, _ op: Operation, _ request: ProviderRequest) throws -> ProviderResponse {
         if op.kind == .provision {
             guard op.canonicalShape else { throw Denial.invalid }
             guard formationMatches(m, op) else { throw Denial(409, "circle_conflict") }
@@ -744,6 +756,10 @@ struct Engine {
         let c = SQLiteValue.text(m.circleID)
         if try tx.exists("SELECT 1 FROM formation_confirmations WHERE circle_id=? AND member_id=?", [c, .text(s.memberID)]) {
             return try formationResponse(m, status: 202)
+        }
+        // CP-CA-001 §5.2: a Member's first accepted activation.
+        if let admission, admission.required.contains("activation") {
+            try spend(try admissionToken(request, config: admission), countsProvision: false)
         }
         try tx.exec("INSERT INTO formation_confirmations(circle_id,member_id,initial_key_id,confirmed_at) VALUES (?,?,?,?)",
                     [c, .text(s.memberID), .text(s.keyID), .integer(now)])

@@ -30,10 +30,12 @@ public struct Capabilities: Sendable {
     public static let edition = "0.1.0-draft.23"
 
     public var offer: ServiceOffer
+    /// CP-CA-001 client admission, advertised when configured.
+    public var admission: AdmissionConfiguration?
     /// The compact discovery answer (`JSON.stringify` of the fixture).
     var discoveryBody: WireJSON
 
-    public init(fixture bytes: [UInt8], origin: String) throws {
+    public init(fixture bytes: [UInt8], origin: String, admission: AdmissionConfiguration? = nil) throws {
         let json = try JSON.parse(bytes)
         guard case .object(let root) = json, root["protocol"]?.stringValue == "CirclePost",
               root["push"]?.objectValue?["supported"]?.booleanValue == false,
@@ -71,7 +73,18 @@ public struct Capabilities: Sendable {
               8 * offer.newAppendsPerMemberPerDay <= 9_007_199_254_740_991 else {
             throw ServiceOffer.Invalid(description: "invalid derived offer bound")
         }
-        discoveryBody = try Capabilities.wire(json)
+        self.admission = admission
+        var body = try Capabilities.wire(json)
+        if let admission, case .object(var members) = body {
+            guard let i = members.firstIndex(where: { $0.0 == "supportedOptionalFeatures" }),
+                  case .array(let features) = members[i].1 else {
+                throw ServiceOffer.Invalid(description: "the fixture has no supportedOptionalFeatures")
+            }
+            members[i].1 = .array(features + [.string("client-admission")])
+            members.append(("clientAdmission", admission.discovery))
+            body = .object(members)
+        }
+        discoveryBody = body
     }
 
     /// `https://host[:port]` exactly as `new URL(v).origin` spells it

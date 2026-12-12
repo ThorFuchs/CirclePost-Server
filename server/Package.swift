@@ -34,6 +34,8 @@ let package = Package(
             name: "CircleProvider",
             dependencies: [
                 .product(name: "Crypto", package: "swift-crypto"),
+                // CP-CA-001 client admission: RFC 9474 blind RSA (BoringSSL).
+                .product(name: "_CryptoExtras", package: "swift-crypto"),
                 .product(name: "SQLiteSwift", package: "Swift-SQLite"),
                 .product(name: "JSON", package: "Swift-JSON"),
             ]
@@ -64,6 +66,7 @@ let package = Package(
             dependencies: [
                 "CircleProvider", "CircleProviderServer",
                 .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "_CryptoExtras", package: "swift-crypto"),
                 .product(name: "JSON", package: "Swift-JSON"),
                 .product(name: "SQLiteSwift", package: "Swift-SQLite"),
             ],

@@ -15,6 +15,20 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 
 Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
 
+## Client admission (CP-CA-001)
+
+`circle-provider --admission <config.json>` enables the candidate optional profile CP-CA-001: the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester, and token redemption on first provision (and on activation when `required` names it). Token type 2 (RFC 9578, Blind RSA 2048, RSABSSA-SHA384-PSS-Deterministic) uses swift-crypto's `_RSA.BlindSigning` (BoringSSL). The App Attest and Android attesters are not implemented here. The configuration format is shared with the Node harness of CirclePost-Cloudflare:
+
+```json
+{"required":["provision"],"attesters":["enrollment-token"],
+ "issuerKeys":[{"privateKey":"issuer.pem","notAfter":1893456000}],
+ "issuance":{"maxTokensPerRequest":8,"tokensPerCredentialPerDay":20,"requestsPerMinute":600},
+ "newCirclesPerHour":1000,
+ "enrollmentTokens":[{"sha256":"<b64url SHA-256 of the token>","expiresAt":1893456000,"revoked":false}]}
+```
+
+`privateKey` is a PKCS#8 PEM file of an RSA 2048 key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`), relative to the configuration file. Only hashes of enrollment tokens are configured. The store schema is version 4 (the admission tables are additive). Profile status: candidate, no conformance claim; CP-CA-001 §9 stays NOT_RUN.
+
 ## Test
 
     swift test --package-path server

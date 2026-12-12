@@ -1,13 +1,14 @@
 // circle-provider: the local CirclePost development provider in Swift.
 //
 //   circle-provider --capabilities <capabilities-core.json> [--origin https://...]
-//     [--host 127.0.0.1] [--port N] [--dir path] [--control-port N]
+//     [--host 127.0.0.1] [--port N] [--dir path] [--control-port N] [--admission config.json]
 //
 // Command-line compatible with the Node S04 local provider harness
 // (server.mjs): it prints the same machine-readable start line and one
 // request log line per answered request, so scripts/circle-s04-interop.sh can
 // run against either provider. --control-port enables the loopback test
-// control listener (clock offset, restart). Local development only: no
+// control listener (clock offset, restart). --admission enables the CP-CA-001
+// client admission profile (enrollment-token attester). Local development only: no
 // conformance claim, nothing is deployed.
 import CircleProvider
 import CircleProviderServer
@@ -44,7 +45,7 @@ func argument(_ name: String) -> String? {
 }
 
 guard let capabilitiesPath = argument("capabilities") else {
-    FileHandle.standardError.write(Data("usage: circle-provider --capabilities <capabilities-core.json> [--origin https://…] [--host 127.0.0.1] [--port N] [--dir path] [--control-port N]\n".utf8))
+    FileHandle.standardError.write(Data("usage: circle-provider --capabilities <capabilities-core.json> [--origin https://…] [--host 127.0.0.1] [--port N] [--dir path] [--control-port N] [--admission config.json]\n".utf8))
     exit(64)
 }
 let origin = argument("origin") ?? "https://provider.example:8443"
@@ -62,8 +63,9 @@ let provider: CircleProvider
 do {
     // The fixture must be edition 0.1.0-draft.23; a store of another schema
     // version (an earlier edition) is refused, never migrated.
+    let admission = try argument("admission").map { try AdmissionConfiguration(file: $0) }
     let capabilities = try Capabilities(fixture: [UInt8](try Data(contentsOf: URL(fileURLWithPath: capabilitiesPath))),
-                                        origin: origin)
+                                        origin: origin, admission: admission)
     provider = try await CircleProvider(capabilities: capabilities, directory: directory, clock: { clock.now })
 } catch {
     FileHandle.standardError.write(Data("circle-provider: \(error)\n".utf8))

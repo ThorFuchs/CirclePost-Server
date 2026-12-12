@@ -5,6 +5,8 @@ enum RouteKind: String, Sendable {
     case rotationConfirm = "rotation-confirm"
     case pushRegister = "push-register"
     case pushUnregister = "push-unregister"
+    /// CP-CA-001 issuance; carries no CirclePost proof.
+    case admissionTokens = "admission-tokens"
 
     /// Operations whose request carries content (and so a signed digest).
     var hasContent: Bool {
@@ -44,6 +46,7 @@ struct Route: Sendable {
 enum Routing {
     private static let table: [(String, [String], RouteKind)] = [
         ("GET", ["v1", "capabilities"], .discovery),
+        ("POST", ["v1", "admission", "tokens"], .admissionTokens),
         // Formation operations are scoped by the client FormationID
         // (CDA-E04); every other operation by the Provider-assigned CircleID.
         ("PUT", ["v1", "formations", ":formationID"], .provision),

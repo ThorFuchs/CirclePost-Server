@@ -122,13 +122,16 @@ public actor CircleProvider {
         event.operation = route.kind.rawValue
         if route.kind == .discovery { return .json(200, capabilities.discoveryBody) }
         if route.kind == .pushRegister || route.kind == .pushUnregister { return .problem(.notFound) }
-        if route.kind.isFormation { event.formationID = route.formationID } else { event.circleID = route.circleID }
+        if route.kind.isFormation { event.formationID = route.formationID }
+        else if route.kind != .admissionTokens { event.circleID = route.circleID }
         guard let database else { return .problem(.unavailable) }
         let offer = capabilities.offer, keys = self.keys, clock = self.clock, generate = generateCircleID
+        let admission = capabilities.admission
         let outcome: Outcome
         do {
             outcome = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Outcome> in
-                var engine = Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys, generateCircleID: generate)
+                var engine = Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys, generateCircleID: generate,
+                                    admission: admission)
                 do {
                     let response = try engine.run(request, route: route)
                     return .commit(.answered(response, engine.note))

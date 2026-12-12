@@ -10,10 +10,11 @@ import SQLiteSwift
 /// earlier version (draft.20, user_version 1) is refused, never migrated.
 /// Version 3 (draft.23, CP-E01) keeps the tables; a draft.22 store that holds
 /// Circles is refused, because every label changed.
+/// Version 4 adds the CP-CA-001 client admission tables (additive).
 enum Store {
     static let fileName = "circle-provider.sqlite"
     /// The store's `PRAGMA user_version`.
-    static let schemaVersion = 3
+    static let schemaVersion = 4
 
     static let migrations = [
         // Version 1 was the draft.20 schema (client-chosen CircleIDs and
@@ -38,6 +39,11 @@ enum Store {
                 throw SQLiteError.invalidConfiguration(
                     "the store holds Circles of edition 0.1.0-draft.22; fresh stores only, no migration")
             }
+        },
+        // Version 4: CP-CA-001 client admission state (empty until the
+        // profile is configured).
+        SQLiteMigration(version: 4, name: "circlepost-client-admission") { (t: SQLiteTransaction) throws(SQLiteError) in
+            try t.executeScript(AdmissionStore.schema)
         },
     ]
 

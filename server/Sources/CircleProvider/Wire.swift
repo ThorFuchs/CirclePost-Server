@@ -65,7 +65,7 @@ public struct ProviderResponse: Sendable {
         members += denial.extra
         var headers = [ProviderHeader("Cache-Control", "no-store")]
         if denial.status == 401 { headers.append(ProviderHeader("WWW-Authenticate", "CirclePost-Signature realm=\"circlepost-v1\"")) }
-        if denial.status == 429, let retryAfter = denial.retryAfter {
+        if denial.status == 429 || denial.status == 503, let retryAfter = denial.retryAfter {
             headers.append(ProviderHeader("Retry-After", String(retryAfter)))
         }
         headers.append(ProviderHeader("Content-Type", "application/problem+json"))
