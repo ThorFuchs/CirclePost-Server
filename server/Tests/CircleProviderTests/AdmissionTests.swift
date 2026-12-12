@@ -2,10 +2,19 @@ import _CryptoExtras
 import Crypto
 import Foundation
 import JSON
+import Synchronization
 import Testing
 @testable import CircleProvider
 
 // MARK: - CP-CA-001 test client
+
+/// A test clock that moves only when told to, so the time-window checks do
+/// not depend on where a run falls relative to a second boundary.
+final class ManualClock: Sendable {
+    private let value = Mutex<Int64>(Int64(Date().timeIntervalSince1970))
+    var now: Int64 { value.withLock { $0 } }
+    func advance(_ seconds: Int64) { value.withLock { $0 += seconds } }
+}
 
 let vectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Vectors")
 let enrollmentSecret: [UInt8] = (0..<32).map { UInt8($0) }
@@ -29,7 +38,7 @@ func admissionConfig(required: [String] = ["provision"], tokensPerDay: Int = 20,
     return path
 }
 
-func makeAdmissionProvider(_ clock: ProviderClock, config: String) async throws -> CircleProvider {
+func makeAdmissionProvider(_ clock: ManualClock, config: String) async throws -> CircleProvider {
     let capabilities = try Capabilities(fixture: try fixtureBytes(), origin: origin,
                                         admission: try AdmissionConfiguration(file: config))
     return try await CircleProvider(capabilities: capabilities,
@@ -121,7 +130,7 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
 
 @Suite struct ClientAdmissionTests {
     @Test func discoveryAdvertisesTheRFC9578Key() async throws {
-        let provider = try await makeAdmissionProvider(ProviderClock(), config: try admissionConfig())
+        let provider = try await makeAdmissionProvider(ManualClock(), config: try admissionConfig())
         let r = await provider.handle(ProviderRequest(method: "GET", target: "/v1/capabilities",
                                                       headers: [ProviderHeader("Host", "provider.example:8443")], body: nil))
         let root = try object(r)
@@ -148,7 +157,7 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
     }
 
     @Test func issuanceChecksAndBounds() async throws {
-        let clock = ProviderClock()
+        let clock = ManualClock()
         let provider = try await makeAdmissionProvider(clock, config: try admissionConfig(tokensPerDay: 6))
         let wallet = try await discoveredWallet(provider)
         let now = clock.now
@@ -194,7 +203,7 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
     }
 
     @Test func aRevokedEnrollmentTokenIsRejected() async throws {
-        let clock = ProviderClock()
+        let clock = ManualClock()
         let provider = try await makeAdmissionProvider(clock, config: try admissionConfig(revoked: true))
         let wallet = try await discoveredWallet(provider)
         let r = await provider.handle(issuance(try wallet.body([try wallet.blind()], issuedAt: clock.now)))
@@ -202,7 +211,7 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
     }
 
     @Test func provisionRedeemsExactlyOneTokenOnce() async throws {
-        let clock = ProviderClock()
+        let clock = ManualClock()
         let provider = try await makeAdmissionProvider(clock, config: try admissionConfig(newCirclesPerHour: 2))
         let now = clock.now
         let tokens = try await obtainTokens(provider, 4, now: now)
@@ -245,7 +254,7 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
     }
 
     @Test func activationRedemptionWhenRequired() async throws {
-        let clock = ProviderClock()
+        let clock = ManualClock()
         let provider = try await makeAdmissionProvider(clock, config: try admissionConfig(required: ["provision", "activation"]))
         let now = clock.now
         let tokens = try await obtainTokens(provider, 3, now: now)
