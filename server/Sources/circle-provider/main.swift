@@ -122,6 +122,14 @@ var services: [any Service] = [
             emit(line + "}")
         },
         onRunning: { await startup.bound(listen: $0) }),
+    MaintenanceService(provider: provider, report: { result in
+        switch result {
+        case .success(let r):
+            emit("{\"kind\":\"maintenance\",\"expiredMessages\":\(r.expiredMessages),\"retiredCircles\":\(r.retiredCircles),\"faultyCircles\":\(r.faultyCircles)}")
+        case .failure(let error):
+            FileHandle.standardError.write(Data("circle-provider maintenance: \(error)\n".utf8))
+        }
+    }),
 ]
 if let controlPort {
     services.append(ControlServer.application(

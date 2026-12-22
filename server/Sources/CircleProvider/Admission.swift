@@ -184,6 +184,15 @@ enum AdmissionStore {
           hour INTEGER PRIMARY KEY NOT NULL, admitted INTEGER NOT NULL CHECK(admitted >= 0)
         ) STRICT;
         """
+
+    /// Drops every row whose window has ended, by the rules the requests apply.
+    static func expire(_ t: SQLiteTransaction, now: Int64) throws(SQLiteError) {
+        _ = try t.execute("DELETE FROM admission_request_digests WHERE expires_at < ?", [.integer(now)])
+        _ = try t.execute("DELETE FROM admission_issuance_minutes WHERE minute < ?", [.integer(now / 60)])
+        _ = try t.execute("DELETE FROM admission_credentials WHERE day < ?", [.integer(now / 86400 - 30)])
+        _ = try t.execute("DELETE FROM admission_spent_tokens WHERE expires_at < ?", [.integer(now)])
+        _ = try t.execute("DELETE FROM admission_provision_hours WHERE hour < ?", [.integer(now / 3600)])
+    }
 }
 
 /// A verified, unspent token, to be recorded in the transaction that uses it.

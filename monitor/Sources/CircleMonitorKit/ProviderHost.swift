@@ -82,6 +82,7 @@ public actor ProviderHost {
         var services: [any Service] = [
             ProviderServer.application(provider: provider, host: settings.host, port: settings.port,
                                        log: requestLog, onRunning: { ports.set(listen: $0) }),
+            MaintenanceService(provider: provider),
         ]
         if settings.controlEnabled {
             services.append(ControlServer.application(provider: provider, clock: clock, port: settings.controlPort,
