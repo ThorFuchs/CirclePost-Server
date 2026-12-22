@@ -30,6 +30,9 @@ struct CircleMonitorApp: App {
     private let options = LaunchOptions(CommandLine.arguments)
 
     init() {
+        // AppKit reads arguments in pairs and takes a left-over value (after
+        // --start, say) for a document to open; no window appears then.
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         var settings = SettingsStore.load()
         options.apply(to: &settings)
         let log = options.logRequests
