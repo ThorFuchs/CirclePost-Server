@@ -94,14 +94,17 @@ The wire behaviour is meant to be the same. These are the known differences:
    recheck and execution revocation are not ported. This provider is the only
    writer of its own database.
 4. **Retention expiry** removes every due message in one transaction. The
-   Node harness removes 128 per request and answers 503 while more remain.
+   Node harness removes them in transactions of 128 rows, at most 128 of them
+   per request, and answers 503 while more remain.
    Besides that, a cleanup (`CircleProvider.maintain()`) runs when the store
    opens and then every hour (CP-RT-001 §4): it expires messages, rotations,
    nonces, due formations and admission state of Circles nobody reads, and
    retires Circles. It removes rows; free database pages, the WAL and backups
    are not erased.
-5. **Sequences** are SQLite integers (Int64). A head above 2^63−2 answers 503;
-   the Node harness goes up to 2^64−2.
+5. **Sequences** cover the full wire range up to 2^64−2. SQLite integers are
+   signed, so a sequence column holds the value minus 2^63 (schema version 6;
+   an earlier store is converted when it opens). The Node harness keeps
+   decimal strings.
 6. **Retirement** is part of that cleanup, and also the private call
    `CircleProvider.retire(circleID:)`; neither is reachable over HTTP. Once every window of a terminal Circle has ended (retention after
    closure, Leave receipts, the formation grace E+300, nonces) it deletes all
@@ -124,9 +127,6 @@ The wire behaviour is meant to be the same. These are the known differences:
    `501 circlepost.feature_unavailable`, after the proof, membership,
    lifecycle, nonce and rate checks (CP-0001 §7.8), as in the Node
    harness.
-10. **Repeated fields.** CP-AP-001 §13 treats a comma in a security field as
-    a repeated field. Here both answer `400 circlepost.invalid_request` for
-    `Content-Type` and `401 circlepost.authentication_failed` for the others.
-    The Node harness answers 415 to a comma in `Content-Type` and 400 to a
-    repeated `Content-Digest` or `CirclePost-Message-ID`; the specification
-    decides.
+10. **`CirclePost-Admission-Token` on token issuance** is ignored here, as on
+    every operation that asks for no token (CP-AP-001 §13). The Node harness
+    answers 400; here the specification decides.

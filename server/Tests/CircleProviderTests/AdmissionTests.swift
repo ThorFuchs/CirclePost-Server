@@ -260,6 +260,50 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
         #expect(r.status == 201)
     }
 
+    /// CP-AP-001 §13: the field means something only where CP-CA-001 §5 asks
+    /// for it, and only after the proof.
+    @Test func theTokenFieldIsIgnoredElsewhereAndReadAfterTheProof() async throws {
+        let clock = ManualClock()
+        let provider = try await makeAdmissionProvider(clock, config: try admissionConfig())
+        let now = clock.now
+        let token = try await obtainTokens(provider, 1, now: now)[0]
+        let alice = TestMember(), bob = TestMember(), outsider = TestMember()
+        let p = try provisionBody(members: [alice, bob], issuedAt: now)
+        let formation = "/v1/formations/\(p.formationID)"
+        // A malformed token, a comma or a repetition never hides a missing or wrong proof.
+        for bad in [["AAAA"], ["a, b"], ["AAAA", "AAAA"]] {
+            func add(_ r: ProviderRequest) -> ProviderRequest { bad.reduce(r) { withToken($0, $1) } }
+            var unsigned = try signed(alice, now: now, "PUT", formation, json: p.body)
+            unsigned.headers.removeAll { ["CirclePost-Member-ID", "Signature-Input", "Signature"].contains($0.name) }
+            var r = await provider.handle(add(unsigned))
+            #expect(r.status == 401 && r.problemCode == "circlepost.authentication_required")
+            r = await provider.handle(add(try signed(alice, key: outsider.key, now: now, "PUT", formation, json: p.body)))
+            #expect(r.status == 401 && r.problemCode == "circlepost.authentication_failed")
+            r = await provider.handle(add(try signed(alice, now: now, "PUT", formation, json: p.body)))
+            #expect(r.status == 403 && r.problemCode == "circlepost.admission_required")
+        }
+        var r = await provider.handle(withToken(try signed(alice, now: now, "PUT", formation, json: p.body), token))
+        #expect(r.status == 201)
+        let circle = "/v1/circles/\(try #require(try object(r)["circleID"]?.stringValue))"
+        // Everything else ignores it: retry, activation (not in `required`), reads, Append, discovery, issuance.
+        func junk(_ r: ProviderRequest) -> ProviderRequest { withToken(withToken(r, "a, b"), "") }
+        #expect(await provider.handle(junk(try signed(alice, now: now, "PUT", formation, json: p.body))).status == 200)
+        let confirmation = Array("{\"formationID\":\"\(p.formationID)\",\"rosterCommitment\":\"\(p.commitment)\"}".utf8)
+        for (m, status) in [(alice, 202), (bob, 200)] {
+            #expect(await provider.handle(junk(try signed(m, now: now, "POST", formation + "/activation", json: confirmation))).status == status)
+        }
+        #expect(await provider.handle(junk(try signed(bob, now: now, "GET", circle + "/head"))).status == 200)
+        r = await provider.handle(junk(try signed(bob, now: now, "POST", circle + "/messages?atHead=0", octets: [1],
+                                                  messageID: "m1.\(now).\(randomID())")))
+        #expect(r.status == 201)
+        let discovery = ProviderRequest(method: "GET", target: "/v1/capabilities",
+                                        headers: [ProviderHeader("Host", "provider.example:8443")], body: nil)
+        #expect(await provider.handle(junk(discovery)).status == 200)
+        let wallet = try await discoveredWallet(provider)
+        #expect(await provider.handle(junk(issuance(try wallet.body([try wallet.blind()], issuedAt: now)))).status == 200)
+        await provider.close()
+    }
+
     @Test func activationRedemptionWhenRequired() async throws {
         let clock = ManualClock()
         let provider = try await makeAdmissionProvider(clock, config: try admissionConfig(required: ["provision", "activation"]))

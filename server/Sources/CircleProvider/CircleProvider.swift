@@ -13,7 +13,7 @@ public struct ProviderEvent: Sendable, Hashable {
     public var memberID: String?
     public var status: Int
     public var problemCode: String?
-    public var sequence: Int64?
+    public var sequence: UInt64?
     public var payloadBytes: Int?
     public var circleState: String?
     /// The client FormationID of a formation route (provision, activation,
@@ -22,7 +22,7 @@ public struct ProviderEvent: Sendable, Hashable {
     public var formationID: String?
 
     public init(time: Int64, method: String, operation: String? = nil, circleID: String? = nil, memberID: String? = nil,
-                status: Int, problemCode: String? = nil, sequence: Int64? = nil, payloadBytes: Int? = nil,
+                status: Int, problemCode: String? = nil, sequence: UInt64? = nil, payloadBytes: Int? = nil,
                 circleState: String? = nil, formationID: String? = nil) {
         self.time = time
         self.method = method

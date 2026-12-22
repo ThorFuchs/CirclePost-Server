@@ -12,10 +12,12 @@ import SQLiteSwift
 /// Circles is refused, because every label changed.
 /// Version 4 adds the CP-CA-001 client admission tables (additive).
 /// Version 5 adds the last observed second (additive).
+/// Version 6 stores sequences as the whole UInt64 range (see `SequenceColumn`)
+/// and converts the existing rows.
 enum Store {
     static let fileName = "circle-provider.sqlite"
     /// The store's `PRAGMA user_version`.
-    static let schemaVersion = 5
+    static let schemaVersion = 6
 
     static let migrations = [
         // Version 1 was the draft.20 schema (client-chosen CircleIDs and
@@ -62,6 +64,40 @@ enum Store {
                   (SELECT coalesce(max(departed_at),0) FROM leave_receipts)));
                 CREATE TRIGGER observed_clock_forward BEFORE UPDATE ON observed_clock WHEN NEW.last_second < OLD.last_second
                   BEGIN SELECT RAISE(ABORT,'the observed clock never goes back'); END;
+                """)
+        },
+        // Version 6: sequence columns hold n - 2^63 instead of n.
+        SQLiteMigration(version: 6, name: "circlepost-uint64-sequences") { (t: SQLiteTransaction) throws(SQLiteError) in
+            try t.executeScript("""
+                ALTER TABLE circles RENAME COLUMN head_sequence TO old_head;
+                ALTER TABLE circles RENAME COLUMN retention_floor TO old_floor;
+                ALTER TABLE circles RENAME COLUMN final_head TO old_final;
+                ALTER TABLE circles ADD COLUMN head_sequence INTEGER NOT NULL DEFAULT -9223372036854775808
+                  CHECK(head_sequence < 9223372036854775807);
+                ALTER TABLE circles ADD COLUMN retention_floor INTEGER NOT NULL DEFAULT -9223372036854775807
+                  CHECK(retention_floor BETWEEN -9223372036854775807 AND head_sequence + 1);
+                ALTER TABLE circles ADD COLUMN final_head INTEGER;
+                UPDATE circles SET head_sequence = old_head + (-9223372036854775808),
+                  retention_floor = old_floor + (-9223372036854775808), final_head = old_final + (-9223372036854775808);
+                ALTER TABLE circles DROP COLUMN old_floor;
+                ALTER TABLE circles DROP COLUMN old_head;
+                ALTER TABLE circles DROP COLUMN old_final;
+                ALTER TABLE messages RENAME TO old_messages;
+                CREATE TABLE messages(
+                  circle_id TEXT NOT NULL,
+                  sequence INTEGER NOT NULL CHECK(sequence > -9223372036854775808 AND sequence < 9223372036854775807),
+                  sender_member_id TEXT NOT NULL,
+                  message_id TEXT NOT NULL,
+                  payload BLOB NOT NULL CHECK(length(payload) BETWEEN 1 AND 65536),
+                  payload_sha256 TEXT NOT NULL,
+                  stored_at INTEGER NOT NULL,
+                  PRIMARY KEY(circle_id, sequence),
+                  UNIQUE(circle_id, sender_member_id, message_id)
+                ) STRICT;
+                INSERT INTO messages SELECT circle_id, sequence + (-9223372036854775808), sender_member_id, message_id,
+                  payload, payload_sha256, stored_at FROM old_messages;
+                DROP TABLE old_messages;
+                CREATE INDEX messages_stored_at ON messages(circle_id, stored_at);
                 """)
         },
     ]
@@ -190,6 +226,18 @@ enum Store {
             """
 }
 
+/// Sequence, head and floor are UInt64 on the wire (CP-0001 Appendix G.1), and
+/// SQLite integers are signed. A sequence column holds n - 2^63: exact over
+/// the whole range, in the same order, and `+ 1` means the same.
+enum SequenceColumn {
+    static func encode(_ n: UInt64) -> Int64 { Int64(bitPattern: n ^ (1 << 63)) }
+    static func decode(_ stored: Int64) -> UInt64 { UInt64(bitPattern: stored) ^ (1 << 63) }
+}
+
+extension SQLiteValue {
+    static func sequence(_ n: UInt64) -> SQLiteValue { .integer(SequenceColumn.encode(n)) }
+}
+
 /// Row access inside one transaction; a missing or mistyped column is a
 /// provider fault (503), never a client error.
 struct Tx {
@@ -230,6 +278,10 @@ extension SQLiteRow {
         default: throw ProviderFault("column \(name) is not an integer or NULL")
         }
     }
+
+    func sequence(_ name: String) throws -> UInt64 { SequenceColumn.decode(try int(name)) }
+
+    func optionalSequence(_ name: String) throws -> UInt64? { try optionalInt(name).map(SequenceColumn.decode) }
 
     func text(_ name: String) throws -> String {
         guard case .text(let v) = self[name] else { throw ProviderFault("column \(name) is not text") }

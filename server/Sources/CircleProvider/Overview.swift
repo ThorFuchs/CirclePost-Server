@@ -21,12 +21,12 @@ public struct CircleOverview: Sendable, Equatable, Identifiable {
     public var creatorMemberID: String
     public var createdAt: Int64
     public var formationExpiresAt: Int64
-    public var headSequence: Int64
-    public var retentionFloor: Int64
+    public var headSequence: UInt64
+    public var retentionFloor: UInt64
     public var retainedMessages: Int64
     public var retainedPayloadBytes: Int64
     public var closedAt: Int64?
-    public var finalHead: Int64?
+    public var finalHead: UInt64?
     public var members: [MemberOverview]
 }
 
@@ -85,10 +85,10 @@ extension CircleProvider {
             circles.append(CircleOverview(
                 circleID: id, formationID: try r.text("formation_id"), state: try r.text("circle_state"), formationOutcome: try r.text("formation_outcome"),
                 creatorMemberID: try r.text("creator_member_id"), createdAt: try r.int("created_at"),
-                formationExpiresAt: try r.int("formation_expires_at"), headSequence: try r.int("head_sequence"),
-                retentionFloor: try r.int("retention_floor"), retainedMessages: try r.int("retained_message_count"),
+                formationExpiresAt: try r.int("formation_expires_at"), headSequence: try r.sequence("head_sequence"),
+                retentionFloor: try r.sequence("retention_floor"), retainedMessages: try r.int("retained_message_count"),
                 retainedPayloadBytes: try r.int("retained_payload_bytes"), closedAt: try r.optionalInt("closed_at"),
-                finalHead: try r.optionalInt("final_head"), members: []))
+                finalHead: try r.optionalSequence("final_head"), members: []))
         }
         for r in rows.members {
             let circleID = try r.text("circle_id"), memberID = try r.text("member_id")
