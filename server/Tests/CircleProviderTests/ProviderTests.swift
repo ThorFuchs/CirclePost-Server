@@ -11,9 +11,9 @@ import Testing
 /// A member with its own Ed25519 authorization key, signing requests as the
 /// CirclePost request proof profile asks (RFC 9421 + RFC 9530).
 struct TestMember {
-    let memberID = randomID()
-    let keyID = randomID()
-    let key = Curve25519.Signing.PrivateKey()
+    var memberID = randomID()
+    var keyID = randomID()
+    var key = Curve25519.Signing.PrivateKey()
     var publicKey: String { Base64.url(Array(key.publicKey.rawRepresentation)) }
 }
 
@@ -25,13 +25,13 @@ let origin = "https://provider.example:8443"
 
 func signed(_ member: TestMember, keyID: String? = nil, key: Curve25519.Signing.PrivateKey? = nil, now: Int64,
             _ method: String, _ target: String, json: [UInt8]? = nil, octets: [UInt8]? = nil,
-            messageID: String? = nil, nonce: String = randomID()) throws -> ProviderRequest {
+            messageID: String? = nil, nonce: String = randomID(), at origin: String = origin) throws -> ProviderRequest {
     let keyID = keyID ?? member.keyID, key = key ?? member.key
     let body = json ?? octets
     let contentType = json != nil ? "application/json" : "application/octet-stream"
     var components = ["\"@method\"", "\"@target-uri\"", "\"circlepost-member-id\""]
     var base = ["\"@method\": \(method)", "\"@target-uri\": \(origin)\(target)", "\"circlepost-member-id\": \(member.memberID)"]
-    var headers = [ProviderHeader("Host", "provider.example:8443"), ProviderHeader("CirclePost-Member-ID", member.memberID)]
+    var headers = [ProviderHeader("Host", String(origin.dropFirst("https://".count))), ProviderHeader("CirclePost-Member-ID", member.memberID)]
     if let body {
         let digest = "sha-256=:" + Data(SHA256.hash(data: body)).base64EncodedString() + ":"
         components += ["\"content-digest\";sf", "\"content-type\""]
@@ -56,7 +56,7 @@ func signed(_ member: TestMember, keyID: String? = nil, key: Curve25519.Signing.
 /// commitments, as the canonical flattened provision body: the seven-field
 /// D of draft.22, without a CircleID (the provider assigns it).
 func provisionBody(members: [TestMember], issuedAt: Int64, formationID: String = randomID(),
-                   extra: [(String, JSON)] = []) throws -> (body: [UInt8], formationID: String, commitment: String) {
+                   extra: [(String, JSON)] = [], at origin: String = origin) throws -> (body: [UInt8], formationID: String, commitment: String) {
     let roster = members.sorted { $0.memberID < $1.memberID }.map { m in
         JSON.object(try! JSONObject(members: [
             JSONMember("memberID", value: .string(m.memberID)),

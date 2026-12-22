@@ -69,8 +69,11 @@ public enum ProviderServer {
         do {
             let buffer = try await request.collectBody(upTo: maxBody)
             bytes = Array(buffer.readableBytesView)
-        } catch {
+        } catch is NIOTooManyBytesError {
             return provider.problem(status: 413, code: "payload_too_large")
+        } catch {
+            // The HTTP parser refused the rest of the message.
+            return provider.problem(status: 400, code: "invalid_request")
         }
         let framed = !bytes.isEmpty || request.headers[.contentLength] != nil
         return await provider.handle(ProviderRequest(
