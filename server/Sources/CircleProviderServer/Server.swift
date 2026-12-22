@@ -18,13 +18,15 @@ public struct RequestLogEntry: Sendable {
 /// The listener in front of a `CircleProvider`: plain HTTP/1.1 that stands
 /// in for a TLS edge whose verifier view is the configured external origin
 /// (as the Node provider's loopback listener does). A Host naming the
-/// listener itself is rewritten to the origin's authority.
+/// listener itself is rewritten to the origin's authority. With `ServerTLS`
+/// the listener terminates TLS itself and is the origin: clients name the
+/// origin in Host, and nothing is rewritten.
 public enum ProviderServer {
     /// The largest body the edge reads before answering 413.
     static let maxBody = 65536 + 16384
 
     public static func application(
-        provider: CircleProvider, host: String = "127.0.0.1", port: Int = 0,
+        provider: CircleProvider, host: String = "127.0.0.1", port: Int = 0, tls: ServerTLS? = nil,
         log: @escaping @Sendable (RequestLogEntry) -> Void = { _ in },
         onRunning: @escaping @Sendable (Int) async -> Void = { _ in }
     ) -> some ApplicationProtocol {
@@ -39,10 +41,13 @@ public enum ProviderServer {
         }
         return Application(
             responder: responder,
+            server: tls?.builder ?? .http1(),
             configuration: ApplicationConfiguration(address: .hostname(host, port: port), serverName: nil),
             onServerRunning: { channel in
                 let actual = channel.localAddress?.port ?? port
-                listenAuthorities.add(["\(host):\(actual)", "localhost:\(actual)", "127.0.0.1:\(actual)"])
+                if tls == nil {
+                    listenAuthorities.add(["\(host):\(actual)", "localhost:\(actual)", "127.0.0.1:\(actual)"])
+                }
                 await onRunning(actual)
             },
             logger: quietLogger)

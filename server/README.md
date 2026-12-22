@@ -34,7 +34,7 @@ admission (CP-CA-001) is off unless `--admission` configures it (see the
 | Target | Content |
 |---|---|
 | `CircleProvider` | HTTP-framework-free core: routing (`classifyRawTarget`), the request proof profile (RFC 9421 Ed25519, RFC 9530 digest, nonce, proof time), the formation descriptor and its commitments (RFC 8785 through Swift-JSON), strict Ed25519 key validation, the Core/Pull operations and the SQLite store. `CircleProvider.handle(_:)` takes one raw request and answers it. `events` streams metadata about every answered request (Circle, operation, member, status, sequence, payload size), and `overview()` reads the Circles and their members (state, head, counters, active key ID); never contents, keys or commitments. The Circle Monitor app ([`monitor/`](../monitor/README.md)) shows both. |
-| `CircleProviderServer` | Hummingbird adapter in front of the core: plain HTTP/1.1 that stands in for a TLS edge whose verifier view is the configured origin, as the Node listener does. Also the loopback test control listener. |
+| `CircleProviderServer` | Hummingbird adapter in front of the core: plain HTTP/1.1 that stands in for a TLS edge whose verifier view is the configured origin, as the Node listener does. Also the loopback test control listener. With `ServerTLS` the listener terminates TLS (1.2 or later) itself and rewrites no Host. |
 | `circle-provider` | Command line, compatible with `server.mjs` |
 | `CircleProviderTests` | Ed25519 edge cases and agreement with noble-curves, routing, strict JSON, in-process flows |
 
@@ -52,6 +52,7 @@ swift run --package-path server circle-provider \
 | `--host` | `127.0.0.1` | Listen address |
 | `--port` | `0` (any) | Listen port |
 | `--dir` | a new temporary directory | Holds `circle-provider.sqlite`. Fresh stores only: a store written by an earlier edition (schema version 1, draft.20) is refused at start, never migrated |
+| `--tls-certificate`, `--tls-key` | off | PEM certificate chain and unencrypted key: the listener terminates TLS itself and is the origin, see the [repository README](../README.md#tls-on-the-local-network) |
 | `--admission` | off | CP-CA-001 client admission configuration (JSON) |
 | `--control-port` | off | Enables the loopback test control: `POST /clock {"advanceSeconds":n}`, `POST /restart`, `GET /clock` |
 

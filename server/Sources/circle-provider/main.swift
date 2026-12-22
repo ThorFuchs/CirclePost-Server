@@ -2,13 +2,16 @@
 //
 //   circle-provider --capabilities <capabilities-core.json> [--origin https://...]
 //     [--host 127.0.0.1] [--port N] [--dir path] [--control-port N] [--admission config.json]
+//     [--tls-certificate chain.pem --tls-key key.pem]
 //
 // Command-line compatible with the Node S04 local provider harness
 // (server.mjs): it prints the same machine-readable start line and one
 // request log line per answered request, so scripts/circle-s04-interop.sh can
 // run against either provider. --control-port enables the loopback test
 // control listener (clock offset, restart). --admission enables the CP-CA-001
-// client admission profile (enrollment-token attester). Local development only: no
+// client admission profile (enrollment-token attester). --tls-certificate and
+// --tls-key let the listener terminate TLS itself, for the local network; --origin
+// must then be the address the clients use. Local development only: no
 // conformance claim, nothing is deployed.
 import CircleProvider
 import CircleProviderServer
@@ -45,7 +48,7 @@ func argument(_ name: String) -> String? {
 }
 
 guard let capabilitiesPath = argument("capabilities") else {
-    FileHandle.standardError.write(Data("usage: circle-provider --capabilities <capabilities-core.json> [--origin https://…] [--host 127.0.0.1] [--port N] [--dir path] [--control-port N] [--admission config.json]\n".utf8))
+    FileHandle.standardError.write(Data("usage: circle-provider --capabilities <capabilities-core.json> [--origin https://…] [--host 127.0.0.1] [--port N] [--dir path] [--control-port N] [--admission config.json] [--tls-certificate chain.pem --tls-key key.pem]\n".utf8))
     exit(64)
 }
 let origin = argument("origin") ?? "https://provider.example:8443"
@@ -60,7 +63,13 @@ let controlPort = argument("control-port").flatMap { Int($0) }
 
 let clock = ProviderClock()
 let provider: CircleProvider
+let tls: ServerTLS?
 do {
+    switch (argument("tls-certificate"), argument("tls-key")) {
+    case (nil, nil): tls = nil
+    case (let certificate?, let key?): tls = try ServerTLS(certificateChainFile: certificate, privateKeyFile: key)
+    default: throw ServerTLS.Invalid(description: "TLS: --tls-certificate and --tls-key belong together")
+    }
     // The fixture must be edition 0.1.0-draft.23; a store of another schema
     // version (an earlier edition) is refused, never migrated.
     let admission = try argument("admission").map { try AdmissionConfiguration(file: $0) }
@@ -78,8 +87,12 @@ actor Startup {
     var control: Int?
     var printed = false
     let wantsControl: Bool
+    let scheme: String
 
-    init(wantsControl: Bool) { self.wantsControl = wantsControl }
+    init(wantsControl: Bool, scheme: String) {
+        self.wantsControl = wantsControl
+        self.scheme = scheme
+    }
 
     func bound(listen: Int? = nil, control: Int? = nil) {
         if let listen { self.listen = listen }
@@ -88,7 +101,7 @@ actor Startup {
         printed = true
         var fields = [
             ("kind", jsonString("circlepost-s04-local-provider")), ("origin", jsonString(origin)),
-            ("listen", jsonString("http://\(host):\(l)")),
+            ("listen", jsonString("\(scheme)://\(host):\(l)")),
         ]
         if let c = self.control { fields.append(("control", jsonString("http://127.0.0.1:\(c)"))) }
         fields += [
@@ -99,10 +112,10 @@ actor Startup {
     }
 }
 
-let startup = Startup(wantsControl: controlPort != nil)
+let startup = Startup(wantsControl: controlPort != nil, scheme: tls == nil ? "http" : "https")
 var services: [any Service] = [
     ProviderServer.application(
-        provider: provider, host: host, port: port,
+        provider: provider, host: host, port: port, tls: tls,
         log: { entry in
             var line = "{\"kind\":\"request\",\"method\":\(jsonString(entry.method)),\"target\":\(jsonString(entry.target)),\"status\":\(entry.status)"
             if let code = entry.code { line += ",\"code\":\(jsonString(code))" }
