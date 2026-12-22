@@ -4,14 +4,13 @@ A local provider for the CirclePost Core/Pull surface, written in Swift with
 [Hummingbird 2](https://github.com/hummingbird-project/hummingbird),
 [Swift-SQLite](https://github.com/ThorFuchs/Swift-SQLite) and
 [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON). It is a port of the Node
-S04 local provider harness of CirclePost-Spec
-(`providers/cloudflare/local-provider`, formerly
-`providers/cloudflare/research/s04-local-provider`), so that the SDKs and the
+local provider harness in
+[CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare/tree/main/local-provider), so that the SDKs and the
 demo apps can run against a provider without Node.
 
 **Local development only.** It makes no conformance, qualification or
-security claim and is not deployed. The Node harness in the CirclePost repository
-(`providers/cloudflare/local-provider`) stays the reference: where the two
+security claim and is not deployed. The Node harness in CirclePost-Cloudflare
+(`local-provider/`) stays the reference: where the two
 differ, the Node harness is right.
 
 It implements edition **0.1.0-draft.23** (CirclePost erratum E04): the formation
@@ -60,7 +59,7 @@ It prints the same start line as the Node harness (with
 `"implementation":"swift"`) and one log line per answered request: method,
 target, status and problem code.
 
-`scripts/circle-s04-interop.sh` runs the interop suite against it with
+`scripts/circle-s04-interop.sh` in CirclePost-SDK runs the interop suite against it with
 `CIRCLE_INTEROP_PROVIDER=swift`.
 
 ## Differences from the Node harness
