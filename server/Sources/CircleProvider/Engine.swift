@@ -89,6 +89,10 @@ struct Engine {
             guard let admission else { throw Denial.notFound }
             return try issueAdmissionTokens(request, config: admission)
         }
+        // CP-AP-001 §15 step 1 and 2: framing, media, sizes and proof syntax
+        // are decided before any lookup, so that an answer to a request
+        // without a valid proof never tells whether the Circle exists.
+        var signed = try Authentication.inspect(request, route: route, offer: offer)
         let found = route.kind.isFormation ? try record(formationID: route.formationID)
                                            : try record(circleID: route.circleID)
         switch found?.phase {
@@ -97,9 +101,10 @@ struct Engine {
             // which scopes keys, nonces and every Circle row.
             var resolved = route
             resolved.circleID = found!.circleID
+            signed.route = resolved
             note.circleID = found!.circleID
-            return try existing(request, route: resolved)
-        case nil where route.kind == .provision: return try firstProvision(request, route: route)
+            return try existing(request, signed, route: resolved)
+        case nil where route.kind == .provision: return try firstProvision(request, signed, route: route)
         // No key can be resolved for a formation or Circle without a current record.
         case nil: throw Denial.failed
         default: throw Denial.unavailable
@@ -111,8 +116,7 @@ struct Engine {
     /// live ceiling, and created in full with a fresh Provider-generated
     /// CircleID. The record is reserved and committed in this one
     /// transaction, so no uncertain reservation can survive a fault.
-    private mutating func firstProvision(_ request: ProviderRequest, route: Route) throws -> ProviderResponse {
-        let signed = try Authentication.inspect(request, route: route, offer: offer)
+    private mutating func firstProvision(_ request: ProviderRequest, _ signed: SignedRequest, route: Route) throws -> ProviderResponse {
         guard let key = Formation.submittedCreatorKey(signed.body, origin: offer.origin, formationID: route.formationID,
                                                       memberID: signed.memberID, keyID: signed.keyID),
               keys.isValid(key), signed.verify(publicKey: key) else { throw Denial.failed }
@@ -170,8 +174,7 @@ struct Engine {
 
     // MARK: - Existing Circle
 
-    private mutating func existing(_ request: ProviderRequest, route: Route) throws -> ProviderResponse {
-        let signed = try Authentication.inspect(request, route: route, offer: offer)
+    private mutating func existing(_ request: ProviderRequest, _ signed: SignedRequest, route: Route) throws -> ProviderResponse {
         guard let stored = try tx.row("""
             SELECT k.public_key FROM members m JOIN member_keys k
               ON k.circle_id=m.circle_id AND k.member_id=m.member_id AND k.key_id=?

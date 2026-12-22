@@ -334,6 +334,85 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
     }
 }
 
+/// CP-AP-001 §15: what a request without a valid proof is told never depends
+/// on stored state.
+@Suite struct IngressOrderTests {
+    @Test func anUnprovenRequestDoesNotLearnWhetherACircleExists() async throws {
+        let clock = ProviderClock()
+        let provider = try await makeProvider(clock)
+        let alice = TestMember(), bob = TestMember(), outsider = TestMember()
+        let now = clock.now
+        let p = try provisionBody(members: [alice, bob], issuedAt: now)
+        let circleID = try await provision(provider, p, creator: alice, now: now)
+        let body = Array("{}".utf8)
+        // Each case builds the same request for a known and an unknown ID.
+        let host = ProviderHeader("Host", "provider.example:8443")
+        let cases: [(String, Int, String, (String, String) throws -> ProviderRequest)] = [
+            ("no proof", 401, "authentication_required", { c, _ in
+                ProviderRequest(method: "GET", target: "/v1/circles/\(c)/head", headers: [host], body: nil) }),
+            ("no proof, push", 401, "authentication_required", { c, _ in
+                ProviderRequest(method: "DELETE", target: "/v1/circles/\(c)/push-subscriptions/\(c)", headers: [host], body: nil) }),
+            ("no proof, activation", 401, "authentication_required", { _, f in
+                ProviderRequest(method: "POST", target: "/v1/formations/\(f)/activation",
+                                headers: [host, ProviderHeader("Content-Type", "application/json")], body: body) }),
+            ("partial proof", 401, "authentication_failed", { c, _ in
+                ProviderRequest(method: "GET", target: "/v1/circles/\(c)/head",
+                                headers: [host, ProviderHeader("CirclePost-Member-ID", outsider.memberID)], body: nil) }),
+            ("foreign proof", 401, "authentication_failed", { c, _ in
+                try signed(outsider, now: now, "GET", "/v1/circles/\(c)/head") }),
+            ("cookie", 400, "invalid_request", { c, _ in
+                var r = try signed(outsider, now: now, "GET", "/v1/circles/\(c)/head")
+                r.headers.append(ProviderHeader("Cookie", "a=b"))
+                return r }),
+            ("media type", 415, "unsupported_media_type", { _, f in
+                try signed(outsider, now: now, "POST", "/v1/formations/\(f)/activation", octets: body) }),
+        ]
+        for (name, status, code, make) in cases {
+            for (c, f) in [(circleID, p.formationID), (randomID(), randomID())] {
+                let r = await provider.handle(try make(c, f))
+                #expect(r.status == status && r.problemCode == "circlepost." + code, "\(name): \(r.status) \(r.problemCode ?? "-")")
+            }
+        }
+        var discovery = ProviderRequest(method: "GET", target: "/v1/capabilities", headers: [host], body: nil)
+        #expect(await provider.handle(discovery).status == 200)
+        discovery.headers.append(ProviderHeader("Cookie", "a=b"))
+        #expect(await provider.handle(discovery).status == 400)
+        await provider.close()
+    }
+
+    /// More messages than one bounded page or audit cut, across a restart.
+    @Test func aLongLogSurvivesARestart() async throws {
+        let time = ProviderClock().now
+        let now = Mutex(time)
+        let provider = try await CircleProvider(
+            capabilities: try Capabilities(fixture: try fixtureBytes(), origin: origin),
+            directory: NSTemporaryDirectory() + "circle-provider-test-" + UUID().uuidString, clock: { now.withLock { $0 } })
+        let alice = TestMember(), bob = TestMember()
+        let p = try provisionBody(members: [alice, bob], issuedAt: time)
+        let circleID = try await provision(provider, p, creator: alice, now: time)
+        let binding = Array("{\"formationID\":\"\(p.formationID)\",\"rosterCommitment\":\"\(p.commitment)\"}".utf8)
+        for m in [alice, bob] {
+            _ = await provider.handle(try signed(m, now: time, "POST", "/v1/formations/\(p.formationID)/activation", json: binding))
+        }
+        for i in 0..<140 {
+            // Alternating members and six seconds a message stay within the budgets.
+            let t = now.withLock { $0 += 6; return $0 }
+            let r = await provider.handle(try signed(i % 2 == 0 ? alice : bob, now: t, "POST",
+                                                     "/v1/circles/\(circleID)/messages?atHead=\(i)",
+                                                     octets: [UInt8(i)], messageID: "m1.\(t).\(randomID())"))
+            try #require(r.status == 201, "message \(i): \(r.status) \(r.problemCode ?? "-")")
+        }
+        try await provider.restart()
+        let t = now.withLock { $0 }
+        for (after, count) in [(0, 100), (100, 40)] {
+            let r = await provider.handle(try signed(bob, now: t, "GET", "/v1/circles/\(circleID)/messages?after=\(after)"))
+            #expect(r.status == 200)
+            #expect(try object(r)["messages"]?.arrayValue?.count == count)
+        }
+        await provider.close()
+    }
+}
+
 /// CP-0001 §7.8: Push is not offered; its two operations answer 501, but
 /// only once every applicable denial has been ruled out.
 @Suite struct UnsupportedPushTests {

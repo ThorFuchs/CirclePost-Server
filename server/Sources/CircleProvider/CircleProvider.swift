@@ -120,7 +120,10 @@ public actor CircleProvider {
         do { route = try Routing.classify(method: request.method, target: request.target) }
         catch { return .problem(error) }
         event.operation = route.kind.rawValue
-        if route.kind == .discovery { return .json(200, capabilities.discoveryBody) }
+        if route.kind == .discovery {
+            do { try Authentication.inspectDiscovery(request, offer: capabilities.offer) } catch { return .problem(error) }
+            return .json(200, capabilities.discoveryBody)
+        }
         if route.kind.isFormation { event.formationID = route.formationID }
         else if route.kind != .admissionTokens { event.circleID = route.circleID }
         guard let database else { return .problem(.unavailable) }
