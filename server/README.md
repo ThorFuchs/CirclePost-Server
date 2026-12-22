@@ -112,7 +112,9 @@ The wire behaviour is meant to be the same. These are the known differences:
    `501 circlepost.feature_unavailable`, after the proof, membership,
    lifecycle, nonce and rate checks (CP-0001 §7.8), as in the Node
    harness.
-10. **Comma in `Content-Type`.** This server answers `400
-    circlepost.invalid_request`, because CP-AP-001 §13 treats the comma as a
-    repeated field. The Node harness answers 415; here the specification
+10. **Repeated fields.** CP-AP-001 §13 treats a comma in a security field as
+    a repeated field. Here both answer `400 circlepost.invalid_request` for
+    `Content-Type` and `401 circlepost.authentication_failed` for the others.
+    The Node harness answers 415 to a comma in `Content-Type` and 400 to a
+    repeated `Content-Digest` or `CirclePost-Message-ID`; the specification
     decides.
