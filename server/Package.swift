@@ -24,8 +24,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.0.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0" ..< "6.0.0"),
-        .package(url: "https://github.com/ThorFuchs/Swift-SQLite.git", from: "1.5.1"),
-        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "1.11.0"),
+        .package(url: "https://github.com/ThorFuchs/Swift-SQLite.git", from: "1.7.0"),
+        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "2.0.1"),
     ],
     targets: [
         // HTTP-framework-free core: routing, request proof verification,
