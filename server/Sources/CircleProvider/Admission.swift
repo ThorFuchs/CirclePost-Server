@@ -210,10 +210,8 @@ extension Engine {
 
     mutating func issueAdmissionTokens(_ request: ProviderRequest, config: AdmissionConfiguration) throws -> ProviderResponse {
         let map = try Authentication.headers(request.headers, authority: offer.authority)
-        // CP-AP-001 §13: the message rules, and no proof or Append field.
-        // Transfer-Encoding is refused as well.
-        for name in ["circlepost-member-id", "signature-input", "signature", "content-digest", "circlepost-message-id",
-                     "transfer-encoding"]
+        // The message rules of CP-AP-001 §13, and no proof or Append field.
+        for name in ["circlepost-member-id", "signature-input", "signature", "content-digest", "circlepost-message-id"]
         where map[name] != nil { throw Denial.invalid }
         let body = try Authentication.Content(map, mediaType: "application/json", limit: 16384).collect(request.body)
         let json: JSON
