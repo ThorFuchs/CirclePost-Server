@@ -8,8 +8,8 @@ import Synchronization
 
 /// How the monitor runs the provider.
 public struct MonitorSettings: Sendable, Equatable, Codable {
-    /// Listen address. The loopback interface until S15 adds TLS for the
-    /// local network.
+    /// Listen address: the loopback interface, or `0.0.0.0` for the local
+    /// network (with TLS, so that devices accept the origin).
     public var host = "127.0.0.1"
     /// CirclePost listen port; 0 picks a free one.
     public var port = 8787
@@ -21,8 +21,24 @@ public struct MonitorSettings: Sendable, Equatable, Codable {
     public var origin = "https://provider.example:8443"
     /// The database directory; nil starts each run in a new temporary one.
     public var directory: String?
+    /// PEM files (certificate chain, unencrypted key) with which the listener
+    /// terminates TLS itself and is the origin, as `circle-provider
+    /// --tls-certificate --tls-key` does. Both or neither; nil is plain HTTP.
+    /// Optional, so that settings saved before they existed still decode.
+    public var tlsCertificate: String?
+    public var tlsKey: String?
 
     public init() {}
+
+    func serverTLS() throws -> ServerTLS? {
+        // The paths may be typed, so "~" stands for the home directory.
+        let files = [tlsCertificate, tlsKey].map { $0.map { ($0 as NSString).expandingTildeInPath } }
+        return switch (files[0], files[1]) {
+        case (nil, nil): nil
+        case (let certificate?, let key?): try ServerTLS(certificateChainFile: certificate, privateKeyFile: key)
+        default: throw ProviderHostError.incompleteTLS
+        }
+    }
 }
 
 /// A running provider as the monitor shows it.
@@ -38,12 +54,14 @@ public enum ProviderHostError: Error, Equatable, CustomStringConvertible {
     case alreadyRunning
     case notRunning
     case didNotStart(String)
+    case incompleteTLS
 
     public var description: String {
         switch self {
         case .alreadyRunning: "Der Provider läuft bereits."
         case .notRunning: "Der Provider läuft nicht."
         case .didNotStart(let reason): "Der Provider ist nicht gestartet: \(reason)"
+        case .incompleteTLS: "TLS braucht beide Dateien: Zertifikat und privaten Schlüssel."
         }
     }
 }
@@ -74,13 +92,14 @@ public actor ProviderHost {
                       requestLog: @escaping @Sendable (RequestLogEntry) -> Void = { _ in }) async throws
         -> (ProviderSession, AsyncStream<ProviderEvent>) {
         guard provider == nil else { throw ProviderHostError.alreadyRunning }
+        let tls = try settings.serverTLS()
         let capabilities = try Capabilities(fixture: fixture, origin: settings.origin)
         let directory = settings.directory ?? (NSTemporaryDirectory() + "circle-monitor-" + UUID().uuidString)
         let clock = ProviderClock()
         let provider = try await CircleProvider(capabilities: capabilities, directory: directory, clock: { clock.now })
         let ports = BoundPorts()
         var services: [any Service] = [
-            ProviderServer.application(provider: provider, host: settings.host, port: settings.port,
+            ProviderServer.application(provider: provider, host: settings.host, port: settings.port, tls: tls,
                                        log: requestLog, onRunning: { ports.set(listen: $0) }),
             MaintenanceService(provider: provider),
         ]
@@ -112,7 +131,7 @@ public actor ProviderHost {
             if bound == nil { try? await Task.sleep(for: .milliseconds(10)) }
         }
         let session = ProviderSession(
-            listen: "http://\(settings.host):\(bound!.listen)", control: bound!.control.map { "http://127.0.0.1:\($0)" },
+            listen: "\(tls == nil ? "http" : "https")://\(settings.host):\(bound!.listen)", control: bound!.control.map { "http://127.0.0.1:\($0)" },
             origin: settings.origin, directory: directory, startedAt: Date())
         self.provider = provider
         self.clock = clock

@@ -29,8 +29,8 @@ A test checks that the overview contains no payload, no public key and no
 commitment.
 
 **Local development only.** The app makes no conformance, qualification or
-security claim. It listens on the loopback interface; the local network with
-TLS comes in S15.
+security claim. It listens on the loopback interface unless the settings say
+otherwise.
 
 ## Layout
 
@@ -61,6 +61,13 @@ refused at start (fresh stores only, no migration). The test clock offset is
 not stored: a kept data directory whose clock was advanced answers 503 after
 a new start until the real time has caught up.
 
+For real devices on the local network, the TLS section of the settings takes
+the certificate and the key that `scripts/local-ca.sh` makes. The provider
+then speaks HTTPS and is the origin itself: listen on `0.0.0.0`, and set the
+origin to the name in the certificate with the listen port, for example
+`https://my-mac.local:8787`. The app keeps only the two paths. See
+[TLS on the local network](../README.md#tls-on-the-local-network).
+
 The **clock** menu moves the provider's test clock forward (one minute up to
 31 days), for formation expiry, rotation expiry and retention. The clock never
 moves back; stop and start the provider for a fresh one.
@@ -70,7 +77,7 @@ moves back; stop and start the provider for a fresh one.
 | Option | Meaning |
 |---|---|
 | `--start` | Start the provider at launch |
-| `--port N`, `--control-port N`, `--origin URL`, `--dir PATH` | Override the settings for this launch (not saved) |
+| `--host ADDRESS`, `--port N`, `--control-port N`, `--origin URL`, `--dir PATH`, `--tls-certificate PATH`, `--tls-key PATH` | Override the settings for this launch (not saved) |
 | `--log-requests` | Print the `circle-provider` start line and request lines |
 | `--snapshot PATH` | Write the window as a PNG every `--snapshot-after` seconds (default 5) |
 | `--select-circle` | Also write the newest Circle to `PATH-circle.png` |

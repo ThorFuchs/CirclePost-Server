@@ -3,9 +3,12 @@
 //
 // Development options (all optional):
 //   --start                 start the provider at launch
+//   --host ADDRESS          listen address (0.0.0.0: the local network)
 //   --port N                CirclePost listen port (0: any free port)
 //   --control-port N        also open the loopback test control listener
 //   --origin URL            the external CirclePost origin the clients pin
+//   --tls-certificate PATH, --tls-key PATH
+//                           PEM files: the listener terminates TLS itself
 //   --dir PATH              database directory (default: a new temporary one)
 //   --snapshot PATH         write the window as a PNG every --snapshot-after
 //                           seconds (default 5); --quit-after-snapshot quits
@@ -143,17 +146,22 @@ enum SettingsStore {
 
 struct LaunchOptions {
     var start = false
+    var host: String?
     var port: Int?
     var controlPort: Int?
     var origin: String?
     var directory: String?
+    var tlsCertificate: String?
+    var tlsKey: String?
     var snapshot: String?
     var snapshotAfter: Double = 5
     var quitAfterSnapshot = false
     var selectCircle = false
     var logRequests = false
 
-    var overridesSettings: Bool { port != nil || controlPort != nil || origin != nil || directory != nil }
+    var overridesSettings: Bool {
+        port != nil || controlPort != nil || [host, origin, directory, tlsCertificate, tlsKey].contains { $0 != nil }
+    }
 
     init(_ arguments: [String]) {
         func value(_ name: String) -> String? {
@@ -161,10 +169,13 @@ struct LaunchOptions {
             return arguments[i + 1]
         }
         start = arguments.contains("--start")
+        host = value("--host")
         port = value("--port").flatMap(Int.init)
         controlPort = value("--control-port").flatMap(Int.init)
         origin = value("--origin")
         directory = value("--dir")
+        tlsCertificate = value("--tls-certificate")
+        tlsKey = value("--tls-key")
         snapshot = value("--snapshot")
         snapshotAfter = value("--snapshot-after").flatMap(Double.init) ?? 5
         quitAfterSnapshot = arguments.contains("--quit-after-snapshot")
@@ -173,6 +184,7 @@ struct LaunchOptions {
     }
 
     func apply(to settings: inout MonitorSettings) {
+        if let host { settings.host = host }
         if let port { settings.port = port }
         if let controlPort {
             settings.controlEnabled = true
@@ -180,6 +192,11 @@ struct LaunchOptions {
         }
         if let origin { settings.origin = origin }
         if let directory { settings.directory = directory }
+        // Files named here replace the saved pair, never half of it.
+        if tlsCertificate != nil || tlsKey != nil {
+            settings.tlsCertificate = tlsCertificate
+            settings.tlsKey = tlsKey
+        }
     }
 }
 
