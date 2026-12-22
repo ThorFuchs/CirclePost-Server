@@ -1,6 +1,39 @@
 # CirclePost-Server
 
-A self-hosted CirclePost Delivery Service in Swift, for local development and the SDK interop runs. It implements the CirclePost Protocol specified in [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec); it is not part of the specification.
+[![CI](https://github.com/ThorFuchs/CirclePost-Server/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/CirclePost-Server/actions/workflows/test.yml)
+[![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-125779.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+**A self-hosted CirclePost Delivery Service in Swift, with a monitor app for macOS.** It serves local development and the interop runs of the SDK.
+
+**Local development only.** No conformance, qualification or security claim; nothing is deployed.
+
+## What CirclePost is
+
+CirclePost lets a small group of two to eight people exchange messages privately. Such a group is called a Circle. There are no accounts, phone numbers or directories: members meet by scanning a QR code or typing a short code. Messages are end-to-end encrypted with MLS ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420)). The server in between, the Delivery Service, stores the encrypted messages for a limited time and keeps them in order. It cannot read them.
+
+## How the repositories fit together
+
+```text
+app + CirclePost-SDK  --- HTTPS /v1 --->  Delivery Service
+encrypts and signs                        stores and orders encrypted messages
+                                          (CirclePost-Server or CirclePost-Cloudflare)
+
+CirclePost-Spec defines what both sides must do.
+```
+
+| Repository | Role |
+|---|---|
+| [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
+| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
+| **CirclePost-Server** (this repository) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
+| [CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare) | A Delivery Service on Cloudflare Workers and Durable Objects, as a deployment example |
+
+The specification decides. A change to the protocol starts there as a numbered [erratum](https://github.com/ThorFuchs/CirclePost-Spec/blob/main/spec/errata/README.md), and the implementations follow.
+
+The server is built on [Swift-SQLite](https://github.com/ThorFuchs/Swift-SQLite), [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON) and [Hummingbird](https://github.com/hummingbird-project/hummingbird).
+
+## Contents
 
 | Directory | Content |
 |---|---|
@@ -8,17 +41,15 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 | [`monitor/`](monitor/README.md) | Circle Monitor: a SwiftUI app for macOS that runs the server in-process and shows Circles, members and requests; the `CircleMonitorKit` library is tested on Linux |
 | `scripts/build-monitor-app.sh` | builds the monitor as an ad-hoc-signed macOS app bundle |
 | `scripts/local-ca.sh` | makes a private CA and a server certificate for TLS on the local network |
-| `vendor/` | the discovery fixture the tests and the monitor bundle use, and the shared wire boundary values the tests run |
-
-**Local development only.** No conformance, qualification or security claim; nothing is deployed.
+| `vendor/` | the discovery fixture the tests and the monitor bundle use, and the shared wire boundary values and request cases the tests run |
 
 ## Status
 
-Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture, `wire-boundaries.json` (CP-E09) and `http-request-cases.json` (CP-E10 to CP-E12), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
+Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at commit `ae342fe`, now in [CirclePost-SDK-Archive](https://github.com/ThorFuchs/CirclePost-SDK-Archive)) under CP-E01 §6, without its earlier history. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture, `wire-boundaries.json` (CP-E09) and `http-request-cases.json` (CP-E10 to CP-E12), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
 
 ## Client admission (CP-CA-001)
 
-`circle-provider --admission <config.json>` enables the candidate optional profile CP-CA-001: the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester, and token redemption on first provision (and on activation when `required` names it). Token type 2 (RFC 9578, Blind RSA 2048, RSABSSA-SHA384-PSS-Deterministic) uses swift-crypto's `_RSA.BlindSigning` (BoringSSL). The App Attest and Android attesters are not implemented here. The configuration format is shared with the Node harness of CirclePost-Cloudflare:
+`circle-provider --admission <config.json>` enables the candidate optional profile CP-CA-001: the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester, and token redemption on first provision (and on activation when `required` names it). Token type 2 (RFC 9578, Blind RSA 2048, RSABSSA-SHA384-PSS-Deterministic) uses swift-crypto's `_RSA.BlindSigning` (BoringSSL). The App Attest and Android attesters are not implemented here. The configuration format is shared with the [Node harness of CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare/blob/main/local-provider/README.md):
 
 ```json
 {"required":["provision"],"attesters":["enrollment-token"],
@@ -47,4 +78,4 @@ Install `ca.pem` on each device and trust it there. The CA can only issue for th
     swift test --package-path server
     swift test --package-path monitor
 
-The SDK interop runs start `circle-provider` from a checkout of this repository; see CirclePost-SDK `scripts/circle-s04-interop.sh`.
+The SDK interop runs start `circle-provider` from a checkout of this repository; see [`scripts/circle-s04-interop.sh`](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/scripts/circle-s04-interop.sh) in CirclePost-SDK.
