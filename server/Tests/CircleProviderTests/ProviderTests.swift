@@ -366,6 +366,12 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
                 return r }),
             ("media type", 415, "unsupported_media_type", { _, f in
                 try signed(outsider, now: now, "POST", "/v1/formations/\(f)/activation", octets: body) }),
+            ("media type with a comma", 400, "invalid_request", { _, f in
+                ProviderRequest(method: "POST", target: "/v1/formations/\(f)/activation",
+                                headers: [host, ProviderHeader("Content-Type", "application/json, application/json")], body: body) }),
+            ("repeated media type", 400, "invalid_request", { _, f in
+                let type = ProviderHeader("Content-Type", "application/json")
+                return ProviderRequest(method: "POST", target: "/v1/formations/\(f)/activation", headers: [host, type, type], body: body) }),
         ]
         for (name, status, code, make) in cases {
             for (c, f) in [(circleID, p.formationID), (randomID(), randomID())] {
@@ -377,6 +383,57 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
         #expect(await provider.handle(discovery).status == 200)
         discovery.headers.append(ProviderHeader("Cookie", "a=b"))
         #expect(await provider.handle(discovery).status == 400)
+        await provider.close()
+    }
+
+    /// CP-AP-001 §13: a second field line and a comma are the same thing. An
+    /// invalid proof for the security fields, 400 for Content-Type.
+    @Test func aRepeatedSecurityFieldIsAnInvalidProof() async throws {
+        let clock = ProviderClock()
+        let provider = try await makeProvider(clock)
+        let alice = TestMember(), bob = TestMember()
+        let now = clock.now
+        let p = try provisionBody(members: [alice, bob], issuedAt: now)
+        let circleID = try await provision(provider, p, creator: alice, now: now)
+        let append = "/v1/circles/\(circleID)/messages?atHead=0"
+        func request() throws -> ProviderRequest {
+            try signed(alice, now: now, "POST", append, octets: Array("hi".utf8), messageID: "m1.\(now).\(randomID())")
+        }
+        func expect(_ r: ProviderRequest, _ status: Int, _ code: String, _ name: String) async {
+            let answer = await provider.handle(r)
+            #expect(answer.status == status && answer.problemCode == "circlepost." + code,
+                    "\(name): \(answer.status) \(answer.problemCode ?? "-")")
+        }
+        for (name, status, code) in [("CirclePost-Member-ID", 401, "authentication_failed"),
+                                     ("Signature-Input", 401, "authentication_failed"),
+                                     ("Signature", 401, "authentication_failed"),
+                                     ("Content-Digest", 401, "authentication_failed"),
+                                     ("CirclePost-Message-ID", 401, "authentication_failed"),
+                                     ("Content-Type", 400, "invalid_request")] {
+            var twice = try request(), joined = twice
+            let i = try #require(twice.headers.firstIndex { $0.name == name })
+            twice.headers.append(twice.headers[i])
+            await expect(twice, status, code, name + " twice")
+            joined.headers[i] = ProviderHeader(name, joined.headers[i].value + ", " + joined.headers[i].value)
+            await expect(joined, status, code, name + " with a comma")
+        }
+        // Earlier checks keep their answers (§15 step 1).
+        let id = "m1.\(now).\(randomID())"
+        var r = try request()
+        r.headers.removeAll { ["CirclePost-Member-ID", "Signature-Input", "Signature"].contains($0.name) }
+        r.headers.append(ProviderHeader("CirclePost-Message-ID", id))
+        await expect(r, 401, "authentication_required", "no proof, message ID twice")
+        r = try request()
+        r.headers.removeAll { $0.name == "CirclePost-Message-ID" }
+        await expect(r, 400, "invalid_request", "no message ID")
+        r.headers.append(ProviderHeader("CirclePost-Message-ID", "m1.x"))
+        await expect(r, 400, "invalid_request", "malformed message ID")
+        r = try signed(alice, now: now, "GET", "/v1/circles/\(circleID)/head")
+        r.headers += [ProviderHeader("CirclePost-Message-ID", id), ProviderHeader("CirclePost-Message-ID", id)]
+        await expect(r, 400, "invalid_request", "message ID outside Append")
+        r = try signed(alice, now: now, "GET", "/v1/circles/\(circleID)/head")
+        r.headers.append(ProviderHeader("Content-Digest", "a, b"))
+        await expect(r, 400, "invalid_request", "digest without a body")
         await provider.close()
     }
 

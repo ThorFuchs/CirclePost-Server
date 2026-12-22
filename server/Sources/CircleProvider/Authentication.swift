@@ -42,12 +42,20 @@ enum Authentication {
         for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
     }
 
+    /// CP-AP-001 §13: a comma in a security field counts as a repeated field.
+    /// A repeated Content-Type is a generic 400; a repeated proof field,
+    /// Content-Digest or CirclePost-Message-ID is an invalid proof (401).
+    static func repeats(_ map: [String: [String]], _ name: String) -> Bool {
+        guard let values = map[name] else { return false }
+        return values.count > 1 || values.contains { $0.contains(",") }
+    }
+
     static func inspect(_ request: ProviderRequest, route: Route, offer: ServiceOffer) throws(Denial) -> SignedRequest {
         let map = try headers(request.headers, authority: offer.authority)
         // proofSyntax
         for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
-        for name in ["content-type", "content-digest", "content-length", "transfer-encoding", "circlepost-message-id"]
-        where (map[name]?.count ?? 0) > 1 { throw .invalid }
+        for name in ["content-length", "transfer-encoding"] where (map[name]?.count ?? 0) > 1 { throw .invalid }
+        if repeats(map, "content-type") { throw .invalid }
         if map["content-length"] != nil && map["transfer-encoding"] != nil { throw .invalid }
         let bodyRequired = route.kind.hasContent
         let cap = bodyRequired ? (route.kind == .append ? 65536 : 16384) : 0
@@ -68,13 +76,15 @@ enum Authentication {
         }
         if route.kind != .append && map["circlepost-message-id"] != nil { throw .invalid }
         var messageID: String?
-        if route.kind == .append {
-            guard let id = map["circlepost-message-id"]?.first, Syntax.messageIDIssued(id) != nil else { throw .invalid }
+        let repeatsMessageID = repeats(map, "circlepost-message-id")
+        if route.kind == .append && !repeatsMessageID {
+            guard let id = one(map, "circlepost-message-id"), Syntax.messageIDIssued(id) != nil else { throw .invalid }
             messageID = id
         }
         if map["circlepost-member-id"] == nil && map["signature-input"] == nil && map["signature"] == nil {
             throw Denial(401, "authentication_required")
         }
+        if repeatsMessageID { throw .failed }
         guard let memberID = one(map, "circlepost-member-id"), Syntax.isID(memberID),
               route.memberID == nil || route.memberID == memberID,
               let input = one(map, "signature-input"),
