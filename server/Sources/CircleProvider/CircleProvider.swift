@@ -121,7 +121,6 @@ public actor CircleProvider {
         catch { return .problem(error) }
         event.operation = route.kind.rawValue
         if route.kind == .discovery { return .json(200, capabilities.discoveryBody) }
-        if route.kind == .pushRegister || route.kind == .pushUnregister { return .problem(.notFound) }
         if route.kind.isFormation { event.formationID = route.formationID }
         else if route.kind != .admissionTokens { event.circleID = route.circleID }
         guard let database else { return .problem(.unavailable) }

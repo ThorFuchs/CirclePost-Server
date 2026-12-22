@@ -194,6 +194,10 @@ struct Engine {
         case .rotationRegister: return try registerRotation(signed, op)
         case .rotationConfirm: return try confirmRotation(signed, eligible)
         case .activate, .abort, .provision: return try formationCommand(m, signed, op, request)
+        // CP-0001 §7.8: Push is not offered, but every applicable denial
+        // (proof, member, closure, nonce, rate) comes first. The body is
+        // not interpreted.
+        case .pushRegister, .pushUnregister: throw Denial(501, "feature_unavailable")
         default: throw ProviderFault("unadmitted operation")
         }
     }

@@ -26,7 +26,8 @@ records (FormationID -> CircleID, phase `reserved` or `committed`), counted
 against `namespaceCapacity.maxLiveCircles`; there is no tombstone and no
 lifetime ceiling. The capabilities fixture must be edition 0.1.0-draft.23,
 with `namespaceCapacity` holding exactly `maxLiveCircles`. Optional client
-admission (CP-CA-001) is not implemented.
+admission (CP-CA-001) is off unless `--admission` configures it (see the
+[repository README](../README.md#client-admission-cp-ca-001)).
 
 ## Layout
 
@@ -40,8 +41,8 @@ admission (CP-CA-001) is not implemented.
 ## Run
 
 ```bash
-swift run --package-path provider circle-provider \
-  --capabilities ../CirclePost-Spec/protocol/fixtures/capabilities-core.json
+swift run --package-path server circle-provider \
+  --capabilities vendor/circlepost-spec/capabilities-core.json
 ```
 
 | Option | Default | Meaning |
@@ -51,6 +52,7 @@ swift run --package-path provider circle-provider \
 | `--host` | `127.0.0.1` | Listen address |
 | `--port` | `0` (any) | Listen port |
 | `--dir` | a new temporary directory | Holds `circle-provider.sqlite`. Fresh stores only: a store written by an earlier edition (schema version 1, draft.20) is refused at start, never migrated |
+| `--admission` | off | CP-CA-001 client admission configuration (JSON) |
 | `--control-port` | off | Enables the loopback test control: `POST /clock {"advanceSeconds":n}`, `POST /restart`, `GET /clock` |
 
 It prints the same start line as the Node harness (with
@@ -100,3 +102,8 @@ The wire behaviour is meant to be the same. These are the known differences:
 8. **HTTP edge.** SwiftNIO parses HTTP/1.1. It rejects malformed framing
    itself and drops connection-specific fields such as `Transfer-Encoding`
    before the provider sees them.
+9. **Push** is not offered. `PUT` and `DELETE
+   /v1/circles/{circleID}/push-subscriptions/{subscriptionID}` answer
+   `501 circlepost.feature_unavailable`, after the proof, membership,
+   lifecycle, nonce and rate checks (CP-0001 §7.8). The Node harness answers
+   404 at once.
