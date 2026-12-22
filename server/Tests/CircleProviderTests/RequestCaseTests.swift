@@ -9,8 +9,8 @@ import Testing
 @testable import CircleProvider
 @testable import CircleProviderServer
 
-/// The shared request cases of CirclePost-Spec (CP-E10, CP-E11), copied byte-exactly
-/// to vendor/circlepost-spec. Each case goes to a new provider with one active
+/// The shared request cases of CirclePost-Spec (CP-E10 to CP-E12), copied
+/// byte-exactly to vendor/circlepost-spec. Each case goes to a new provider with one active
 /// Circle and an empty replay store. The field lines are handed to `handle`
 /// directly, because an HTTP client may combine them.
 @Suite struct RequestCaseTests {
@@ -55,8 +55,9 @@ import Testing
     }
 
     /// A provider that holds the verifier's Circle, active and at head 41, the
-    /// predecessor that the Append request names.
-    func provider() async throws -> CircleProvider {
+    /// predecessor that the Append request names. With `admission` it offers
+    /// client admission instead and holds no Circle.
+    func provider(admission: Bool) async throws -> CircleProvider {
         let origin = try text(verifier, "origin"), circleID = try text(verifier, "circleID")
         let seed = Ed25519StrictTests.bytes(try text(file, "testPrivateSeedHex"))
         let alice = TestMember(memberID: try text(verifier, "memberID"), keyID: try text(verifier, "keyID"),
@@ -65,8 +66,13 @@ import Testing
         let bob = TestMember(), clock = ManualClock(), formedAt = now - 1000
         clock.advance(formedAt - clock.now)
         let provider = try await CircleProvider(
-            capabilities: try Capabilities(fixture: try fixtureBytes(), origin: origin),
+            capabilities: try Capabilities(fixture: try fixtureBytes(), origin: origin,
+                                           admission: admission ? try AdmissionConfiguration(file: admissionConfig()) : nil),
             directory: NSTemporaryDirectory() + "circle-provider-test-" + UUID().uuidString, clock: { clock.now })
+        if admission {
+            clock.advance(now - formedAt)
+            return provider
+        }
         await provider.useCircleIDGenerator { circleID }
         let p = try provisionBody(members: [alice, bob], issuedAt: formedAt, at: origin)
         let binding = Array("{\"formationID\":\"\(p.formationID)\",\"rosterCommitment\":\"\(p.commitment)\"}".utf8)
@@ -89,52 +95,25 @@ import Testing
         return provider
     }
 
-    /// §13 also holds for the two operations without a proof, which the file
-    /// does not cover: discovery and token issuance.
-    @Test func messageRulesHoldWithoutAProof() async throws {
-        let provider = try await makeAdmissionProvider(ManualClock(), config: try admissionConfig())
-        let host = ProviderHeader("Host", "provider.example:8443")
-        func answer(_ method: String, _ target: String, _ lines: [(String, String)], _ body: [UInt8]?) async throws -> String {
-            let r = await provider.handle(ProviderRequest(
-                method: method, target: target, headers: [host] + lines.map { ProviderHeader($0.0, $0.1) }, body: body))
-            return r.status == 200 ? "200" : "\(r.status) \(try object(r)["code"]?.stringValue ?? "?")"
-        }
-        let invalid = "400 circlepost.invalid_request", large = "413 circlepost.payload_too_large"
-        // A canonical issuance body with an old issuedAt: 403 once the message passed.
-        let key = Base64.url([UInt8](repeating: 1, count: 32)), blinded = Base64.url([UInt8](repeating: 1, count: 256))
-        let body = Array(#"{"attester":"x","blindedMessages":["\#(blinded)"],"evidence":{},"issuedAt":1,"tokenKeyID":"\#(key)"}"#.utf8)
-        let length = String(body.count), passes = "403 circlepost.admission_rejected"
-        let json = ("Content-Type", "application/json")
-        let messageID = ("CirclePost-Message-ID", "m1.1796200000.YGFiY2RlZmdoaWprbG1ubw")
-        let issuance: [([(String, String)], String)] = [
-            ([], passes),
-            ([("Content-Length", length)], passes),
-            ([("Content-Length", String(body.count - 1))], invalid),
-            ([("Content-Length", String(body.count + 1))], invalid),
-            ([("Content-Length", "0" + length)], invalid),
-            ([("Content-Length", length), ("Content-Length", length)], invalid),
-            ([("Content-Length", length), ("Transfer-Encoding", "chunked")], invalid),
-            ([("Transfer-Encoding", "chunked"), ("Transfer-Encoding", "chunked")], invalid),
-            ([("Content-Length", "16385")], large),
-            ([("Content-Length", "99999999999999999999")], large),
-            ([messageID], invalid),
-            ([("Trailer", "Signature")], invalid),
-            ([("Content-Encoding", "identity")], invalid),
-        ]
-        for (lines, expected) in issuance {
-            #expect(try await answer("POST", "/v1/admission/tokens", [json] + lines, body) == expected, "issuance \(lines)")
-        }
+    /// §13 also holds for discovery, which the file does not cover.
+    @Test func messageRulesHoldForDiscovery() async throws {
+        let provider = try await makeProvider(ProviderClock())
+        let invalid = "400 circlepost.invalid_request"
         let discovery: [([(String, String)], [UInt8]?, String)] = [
             ([], nil, "200"),
             ([("Content-Length", "0")], [], "200"),
             ([("Content-Length", "2")], Array("{}".utf8), invalid),
             ([("Content-Length", "0"), ("Content-Length", "0")], [], invalid),
             ([("Transfer-Encoding", "chunked")], nil, invalid),
-            ([json], nil, invalid),
-            ([messageID], nil, invalid),
+            ([("Content-Type", "application/json")], nil, invalid),
+            ([("CirclePost-Message-ID", "m1.1796200000.YGFiY2RlZmdoaWprbG1ubw")], nil, invalid),
         ]
         for (lines, content, expected) in discovery {
-            #expect(try await answer("GET", "/v1/capabilities", lines, content) == expected, "discovery \(lines)")
+            let r = await provider.handle(ProviderRequest(
+                method: "GET", target: "/v1/capabilities",
+                headers: [ProviderHeader("Host", "provider.example:8443")] + lines.map { ProviderHeader($0.0, $0.1) }, body: content))
+            let answer = r.status == 200 ? "200" : "\(r.status) \(try object(r)["code"]?.stringValue ?? "?")"
+            #expect(answer == expected, "\(lines)")
         }
         await provider.close()
     }
@@ -156,13 +135,15 @@ import Testing
     }
 
     /// A refused request gets the listed status and code and consumes no nonce.
-    /// The others pass every check and are carried out.
+    /// The others pass every check and are carried out; the token issuance is
+    /// then rejected, because the file's token key and evidence are invented.
     @Test func everyCaseGetsTheRequiredAnswer() async throws {
         let cases = try #require(file["cases"]?.arrayValue).map { try #require($0.objectValue) }
-        #expect(cases.count == 154)
+        #expect(cases.count == 181)
         let success = ["append": 201, "head": 200, "rotation": 201]
         for c in cases {
-            let id = try text(c, "id"), provider = try await provider()
+            let id = try text(c, "id"), kind = try text(c, "request")
+            let provider = try await provider(admission: kind == "admission")
             let answer = await provider.handle(try request(c))
             let database = try #require(await provider.database)
             let nonces = try await database.read { (t: SQLiteTransaction) throws(SQLiteError) in
@@ -172,8 +153,10 @@ import Testing
                 #expect(answer.status == Int(status), "\(id)")
                 #expect(try object(answer)["code"]?.stringValue == text(c, "code"), "\(id)")
                 #expect(nonces == .integer(0), "\(id)")
+            } else if kind == "admission" {
+                #expect(answer.status == 403, "\(id)")
+                #expect(try object(answer)["code"]?.stringValue == "circlepost.admission_rejected", "\(id)")
             } else {
-                let kind = try text(c, "request")
                 #expect(answer.status == success[kind], "\(id): \(String(decoding: answer.body, as: UTF8.self))")
                 #expect(nonces == .integer(1), "\(id)")
             }

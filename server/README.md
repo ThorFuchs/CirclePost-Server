@@ -127,6 +127,3 @@ The wire behaviour is meant to be the same. These are the known differences:
    `501 circlepost.feature_unavailable`, after the proof, membership,
    lifecycle, nonce and rate checks (CP-0001 §7.8), as in the Node
    harness.
-10. **`CirclePost-Admission-Token` on token issuance** is ignored here, as on
-    every operation that asks for no token (CP-AP-001 §13). The Node harness
-    answers 400; here the specification decides.

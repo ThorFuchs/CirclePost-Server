@@ -14,7 +14,7 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 
 ## Status
 
-Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture, `wire-boundaries.json` (CP-E09) and `http-request-cases.json` (CP-E10, CP-E11), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
+Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture, `wire-boundaries.json` (CP-E09) and `http-request-cases.json` (CP-E10 to CP-E12), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
 
 ## Client admission (CP-CA-001)
 
