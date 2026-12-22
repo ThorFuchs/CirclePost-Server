@@ -366,6 +366,12 @@ func provision(_ provider: CircleProvider, _ p: (body: [UInt8], formationID: Str
                 return r }),
             ("media type", 415, "unsupported_media_type", { _, f in
                 try signed(outsider, now: now, "POST", "/v1/formations/\(f)/activation", octets: body) }),
+            ("media type with a comma", 400, "invalid_request", { _, f in
+                ProviderRequest(method: "POST", target: "/v1/formations/\(f)/activation",
+                                headers: [host, ProviderHeader("Content-Type", "application/json, application/json")], body: body) }),
+            ("repeated media type", 400, "invalid_request", { _, f in
+                let type = ProviderHeader("Content-Type", "application/json")
+                return ProviderRequest(method: "POST", target: "/v1/formations/\(f)/activation", headers: [host, type, type], body: body) }),
         ]
         for (name, status, code, make) in cases {
             for (c, f) in [(circleID, p.formationID), (randomID(), randomID())] {

@@ -42,12 +42,20 @@ enum Authentication {
         for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
     }
 
+    /// CP-AP-001 §13: a comma in Content-Type counts as a repeated field, so it
+    /// is a generic 400 and not an unsupported media type.
+    static func repeatsContentType(_ map: [String: [String]]) -> Bool {
+        guard let values = map["content-type"] else { return false }
+        return values.count > 1 || values.contains { $0.contains(",") }
+    }
+
     static func inspect(_ request: ProviderRequest, route: Route, offer: ServiceOffer) throws(Denial) -> SignedRequest {
         let map = try headers(request.headers, authority: offer.authority)
         // proofSyntax
         for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
         for name in ["content-type", "content-digest", "content-length", "transfer-encoding", "circlepost-message-id"]
         where (map[name]?.count ?? 0) > 1 { throw .invalid }
+        if repeatsContentType(map) { throw .invalid }
         if map["content-length"] != nil && map["transfer-encoding"] != nil { throw .invalid }
         let bodyRequired = route.kind.hasContent
         let cap = bodyRequired ? (route.kind == .append ? 65536 : 16384) : 0

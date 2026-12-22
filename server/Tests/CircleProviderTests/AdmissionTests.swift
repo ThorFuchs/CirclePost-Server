@@ -200,6 +200,13 @@ func discoveredWallet(_ provider: CircleProvider) async throws -> TestWallet {
         #expect(r.status == 400)
         r = await provider.handle(issuance(body, contentType: "text/plain"))
         #expect(r.status == 415)
+        // A comma, or a second field line, is a repeated field (CP-AP-001 §13).
+        r = await provider.handle(issuance(body, contentType: "application/json, application/json"))
+        #expect(r.status == 400 && r.problemCode == "circlepost.invalid_request")
+        var twice = issuance(body)
+        twice.headers.append(ProviderHeader("Content-Type", "application/json"))
+        r = await provider.handle(twice)
+        #expect(r.status == 400 && r.problemCode == "circlepost.invalid_request")
     }
 
     @Test func aRevokedEnrollmentTokenIsRejected() async throws {

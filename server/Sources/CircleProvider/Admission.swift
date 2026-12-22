@@ -215,6 +215,7 @@ extension Engine {
                                     "circlepost-admission-token"].contains(name) || name.hasPrefix("if-") {
             throw Denial.invalid
         }
+        if Authentication.repeatsContentType(map) { throw Denial.invalid }
         guard map["content-type"] == ["application/json"] else { throw Denial(415, "unsupported_media_type") }
         if let length = map["content-length"] {
             guard length.count == 1, Syntax.isDecimal(Substring(length[0])), let n = Int(length[0]) else { throw Denial.invalid }
