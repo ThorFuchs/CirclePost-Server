@@ -83,11 +83,15 @@ The wire behaviour is meant to be the same. These are the known differences:
    its own database.
 4. **Retention expiry** removes every due message in one transaction. The
    Node harness removes 128 per request and answers 503 while more remain.
+   Besides that, a cleanup (`CircleProvider.maintain()`) runs when the store
+   opens and then every hour (CP-RT-001 §4): it expires messages, rotations,
+   nonces, due formations and admission state of Circles nobody reads, and
+   retires Circles. It removes rows; free database pages, the WAL and backups
+   are not erased.
 5. **Sequences** are SQLite integers (Int64). A head above 2^63−2 answers 503;
    the Node harness goes up to 2^64−2.
-6. **Retirement** is the private maintenance call
-   `CircleProvider.retire(circleID:)`, not reachable over HTTP (as in the Node
-   harness). Once every window of a terminal Circle has ended (retention after
+6. **Retirement** is part of that cleanup, and also the private call
+   `CircleProvider.retire(circleID:)`; neither is reachable over HTTP. Once every window of a terminal Circle has ended (retention after
    closure, Leave receipts, the formation grace E+300, nonces) it deletes all
    the Circle's rows and its namespace record in one transaction: no tombstone,
    the live slot is released, and a later provision of the same FormationID

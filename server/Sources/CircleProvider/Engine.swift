@@ -835,6 +835,27 @@ extension Engine {
     }
 }
 
+extension Engine {
+    /// The scheduled cleanup of one Circle (CP-RT-001 §4 and §5): what
+    /// requests otherwise do on access also happens to a Circle nobody
+    /// reads. Ends a due formation, expires due rotations, messages and
+    /// nonces, and retires the Circle once its last window has ended.
+    mutating func maintain(_ circleID: String) throws -> (expiredMessages: Int64, retired: Bool) {
+        guard let current = try record(circleID: circleID), current.phase == "committed" else { return (0, false) }
+        let c = SQLiteValue.text(circleID)
+        var m = try meta(circleID)
+        if m.state == "pending" && now >= m.formationExpiresAt {
+            m = try terminatePending(m, outcome: "expired", aborter: nil)
+        }
+        if m.state == "active" { try expireDueRotations(circleID) }
+        let before = m.count
+        m = try refreshRetention(m)
+        try tx.exec("DELETE FROM request_nonces WHERE circle_id=? AND expires_at<?", [c, .integer(now)])
+        let retired = try m.state == "closed" && retire(circleID) == .retired
+        return (before - m.count, retired)
+    }
+}
+
 /// The result of a retirement attempt.
 public enum RetirementOutcome: Sendable, Equatable {
     /// The Circle's rows and its namespace record are gone (or never existed).

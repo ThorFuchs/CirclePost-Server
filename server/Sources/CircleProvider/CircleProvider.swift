@@ -64,6 +64,7 @@ public actor CircleProvider {
         (events, eventSink) = AsyncStream.makeStream(of: ProviderEvent.self, bufferingPolicy: .bufferingNewest(4096))
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         database = try await Self.open(directory)
+        _ = try await maintain()
     }
 
     /// Opens or creates the store. A store of another schema version (such
@@ -92,6 +93,7 @@ public actor CircleProvider {
         await database?.close()
         database = nil
         database = try await Self.open(directory)
+        _ = try await maintain()
     }
 
     public func close() async {
@@ -184,9 +186,64 @@ extension CircleProvider {
         }.get()
     }
 
+    /// The scheduled cleanup (CP-RT-001 §4: at least once per 24 hours, and
+    /// overdue cleanup before serving): opening the store runs it, and
+    /// `MaintenanceService` repeats it. One transaction per Circle, so
+    /// requests are served in between. A Circle whose rows are inconsistent
+    /// is counted and left as it is; the others are still cleaned.
+    @discardableResult
+    public func maintain() async throws -> MaintenanceReport {
+        guard let database else { throw ProviderFault("the provider is closed") }
+        let offer = capabilities.offer, keys = self.keys, clock = self.clock
+        let ids = try await database.read { (t: SQLiteTransaction) throws(SQLiteError) -> [SQLiteRow] in
+            try t.query("SELECT circle_id FROM circle_records ORDER BY circle_id")
+        }.map { try $0.text("circle_id") }
+        var report = MaintenanceReport()
+        for id in ids {
+            let result = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Result<MaintenanceReport, ProviderFault>> in
+                var engine = Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys)
+                do {
+                    let done = try engine.maintain(id)
+                    return .commit(.success(MaintenanceReport(expiredMessages: done.expiredMessages, retiredCircles: done.retired ? 1 : 0)))
+                } catch let error as SQLiteError {
+                    throw error
+                } catch {
+                    return .rollback(.failure(ProviderFault(String(describing: error))))
+                }
+            }
+            switch result {
+            case .success(let done):
+                report.expiredMessages += done.expiredMessages
+                report.retiredCircles += done.retiredCircles
+            case .failure(let fault):
+                report.faultyCircles += 1
+                FileHandle.standardError.write(Data("circle-provider maintenance fault: \(fault)\n".utf8))
+            }
+        }
+        _ = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Void> in
+            try AdmissionStore.expire(t, now: clock())
+            return .commit(())
+        }
+        return report
+    }
+
     /// Replaces the CircleID source (tests only).
     func useCircleIDGenerator(_ generate: @escaping @Sendable () -> String) {
         generateCircleID = generate
+    }
+}
+
+/// What one cleanup did: counts only, never an ID.
+public struct MaintenanceReport: Sendable, Equatable {
+    public var expiredMessages: Int64 = 0
+    public var retiredCircles = 0
+    /// Circles left alone because their rows are inconsistent.
+    public var faultyCircles = 0
+
+    public init(expiredMessages: Int64 = 0, retiredCircles: Int = 0, faultyCircles: Int = 0) {
+        self.expiredMessages = expiredMessages
+        self.retiredCircles = retiredCircles
+        self.faultyCircles = faultyCircles
     }
 }
 
