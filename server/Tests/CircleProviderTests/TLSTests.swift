@@ -86,6 +86,9 @@ struct TestCA {
         configuration.httpVersion = .http1Only
         // One attempt: a refused handshake is the result, not a reason to retry.
         configuration.connectionPool.retryConnectionEstablishment = false
+        // On Apple platforms Network.framework otherwise holds a refused
+        // handshake until the connect timeout.
+        configuration.networkFrameworkWaitForConnectivity = false
         return try await HTTPClient.withHTTPClient(configuration: configuration, body)
     }
 

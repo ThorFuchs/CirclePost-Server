@@ -20,7 +20,13 @@ var targets: [Target] = [
             .product(name: "Logging", package: "swift-log"),
         ]
     ),
-    .testTarget(name: "CircleMonitorKitTests", dependencies: ["CircleMonitorKit"]),
+    .testTarget(name: "CircleMonitorKitTests", dependencies: [
+        "CircleMonitorKit",
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "X509", package: "swift-certificates"),
+        .product(name: "AsyncHTTPClient", package: "async-http-client"),
+        .product(name: "NIOSSL", package: "swift-nio-ssl"),
+    ]),
 ]
 #if os(macOS)
 products.append(.executable(name: "CircleMonitor", targets: ["CircleMonitor"]))
@@ -35,6 +41,11 @@ let package = Package(
         .package(path: "../server"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.0.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),
+        // Tests only, with the version ranges of ../server.
+        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0" ..< "6.0.0"),
+        .package(url: "https://github.com/apple/swift-certificates.git", from: "1.10.0"),
+        .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.25.0"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.30.0"),
     ],
     targets: targets
 )

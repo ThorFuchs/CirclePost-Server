@@ -7,8 +7,9 @@
 # server certificate needs no new trust on the devices; its names are fixed,
 # because the CA may only issue for them and their subdomains (critical name
 # constraints).
-# Local development only. Needs OpenSSL 3 (macOS: brew install openssl@3,
-# then OPENSSL="$(brew --prefix openssl@3)/bin/openssl").
+# Local development only. Needs OpenSSL 3 or 4, not the LibreSSL that macOS
+# ships (macOS: brew install openssl; if another one is first in PATH, set
+# OPENSSL="$(brew --prefix openssl)/bin/openssl").
 set -euo pipefail
 openssl="${OPENSSL:-openssl}"
 usage="usage: scripts/local-ca.sh <directory> <host or IPv4 address> [more names ...]"
@@ -16,8 +17,8 @@ dir="${1:?$usage}"
 shift
 [ $# -gt 0 ] || { echo "$usage" >&2; exit 64; }
 case "$("$openssl" version)" in
-  "OpenSSL 3"*) ;;
-  *) echo "OpenSSL 3 is needed (found: $("$openssl" version)); set OPENSSL" >&2; exit 1 ;;
+  "OpenSSL 3"* | "OpenSSL 4"*) ;;
+  *) echo "OpenSSL 3 or 4 is needed (found: $("$openssl" version)); set OPENSSL" >&2; exit 1 ;;
 esac
 umask 077
 mkdir -p "$dir"

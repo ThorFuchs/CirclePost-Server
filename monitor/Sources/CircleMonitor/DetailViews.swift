@@ -256,9 +256,43 @@ struct SettingsView: View {
                      : "Der Provider bietet die Basis der Edition 0.1.0-draft.23 (capabilities-core.json) an.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                PEMFileField(title: "Zertifikat (PEM)", path: $model.settings.tlsCertificate)
+                PEMFileField(title: "Privater Schlüssel (PEM)", path: $model.settings.tlsKey)
+            } header: {
+                Text("TLS")
+            } footer: {
+                Text(verbatim: """
+                    Ohne Dateien spricht der Provider HTTP. Mit beiden Dateien spricht er HTTPS und ist selbst der \
+                    Origin: Für Geräte im lokalen Netz die Adresse 0.0.0.0 wählen und als Origin den Namen aus dem \
+                    Zertifikat mit dem Port oben eintragen, zum Beispiel https://mein-mac.local:8787. \
+                    scripts/local-ca.sh erzeugt beide Dateien.
+                    """)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: 520)
         .padding()
+    }
+}
+
+/// The path of a PEM file, typed or chosen; empty means none. Only the path
+/// is kept, never the contents.
+struct PEMFileField: View {
+    let title: String
+    @Binding var path: String?
+    @State private var choosing = false
+
+    var body: some View {
+        HStack {
+            TextField(title, text: Binding(get: { path ?? "" }, set: { path = $0.isEmpty ? nil : $0 }), prompt: Text("aus"))
+            Button("Auswählen …") { choosing = true }
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result { path = url.path }
+        }
     }
 }
