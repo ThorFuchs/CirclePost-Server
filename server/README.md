@@ -119,9 +119,9 @@ The wire behaviour is meant to be the same. These are the known differences:
    encoding, not the identity, prime-order subgroup) is implemented here,
    because CryptoKit offers none. It agrees with noble-curves 2.4.0 on 640
    recorded vectors (`Tests/CircleProviderTests/Vectors`).
-8. **HTTP edge.** SwiftNIO parses HTTP/1.1. It rejects malformed framing
-   itself and drops connection-specific fields such as `Transfer-Encoding`
-   before the provider sees them.
+8. **HTTP edge.** SwiftNIO parses HTTP/1.1. It refuses some malformed framing
+   itself, with a 400 without a Problem body, and closes the connection
+   (CP-AP-001 §13 allows that). The provider checks the rest.
 9. **Push** is not offered. `PUT` and `DELETE
    /v1/circles/{circleID}/push-subscriptions/{subscriptionID}` answer
    `501 circlepost.feature_unavailable`, after the proof, membership,

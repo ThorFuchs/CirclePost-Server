@@ -210,18 +210,12 @@ extension Engine {
 
     mutating func issueAdmissionTokens(_ request: ProviderRequest, config: AdmissionConfiguration) throws -> ProviderResponse {
         let map = try Authentication.headers(request.headers, authority: offer.authority)
-        for name in map.keys where ["authorization", "cookie", "range", "content-encoding", "trailer", "transfer-encoding",
-                                    "circlepost-member-id", "signature-input", "signature", "content-digest"].contains(name) || name.hasPrefix("if-") {
-            throw Denial.invalid
-        }
-        if Authentication.repeats(map, "content-type") { throw Denial.invalid }
-        guard map["content-type"] == ["application/json"] else { throw Denial(415, "unsupported_media_type") }
-        if let length = map["content-length"] {
-            guard length.count == 1, Syntax.isDecimal(Substring(length[0])), let n = Int(length[0]) else { throw Denial.invalid }
-            guard n <= 16384 else { throw Denial(413, "payload_too_large") }
-        }
-        guard let body = request.body, !body.isEmpty else { throw Denial.invalid }
-        guard body.count <= 16384 else { throw Denial(413, "payload_too_large") }
+        // CP-AP-001 §13: the message rules, and no proof or Append field.
+        // Transfer-Encoding is refused as well.
+        for name in ["circlepost-member-id", "signature-input", "signature", "content-digest", "circlepost-message-id",
+                     "transfer-encoding"]
+        where map[name] != nil { throw Denial.invalid }
+        let body = try Authentication.Content(map, mediaType: "application/json", limit: 16384).collect(request.body)
         let json: JSON
         do { json = try StrictJSON.parse(body) } catch { throw Denial.invalid }
         guard let object = json.exactObject(["attester", "issuedAt", "tokenKeyID", "blindedMessages", "evidence"]),

@@ -35,11 +35,53 @@ struct SignedRequest: Sendable {
 enum Authentication {
     private static let forbidden: Set<String> = ["authorization", "cookie", "range", "content-encoding", "trailer"]
 
-    /// CP-AP-001 §13 for discovery, the operation without a proof: bounded
-    /// headers, the pinned Host and none of the forbidden fields.
+    /// CP-AP-001 §13 for discovery, the bodyless operation without a proof.
     static func inspectDiscovery(_ request: ProviderRequest, offer: ServiceOffer) throws(Denial) {
         let map = try headers(request.headers, authority: offer.authority)
-        for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
+        let content = try Content(map, mediaType: nil, limit: 0)
+        if map["circlepost-message-id"] != nil { throw .invalid }
+        _ = try content.collect(request.body)
+    }
+
+    /// The message rules of CP-AP-001 §13 that hold for every operation: no
+    /// forbidden field, unambiguous framing, the exact media type and the
+    /// size limit.
+    struct Content {
+        private var limit: Int
+        private var length: Int?
+
+        /// - Parameters:
+        ///   - mediaType: The one the operation asks for; nil if it has no content.
+        ///   - limit: The most content octets the operation takes.
+        init(_ map: [String: [String]], mediaType: String?, limit: Int) throws(Denial) {
+            self.limit = limit
+            for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
+            for name in ["content-length", "transfer-encoding"] where (map[name]?.count ?? 0) > 1 { throw .invalid }
+            if repeats(map, "content-type") { throw .invalid }
+            if map["content-length"] != nil && map["transfer-encoding"] != nil { throw .invalid }
+            if let value = map["content-length"]?.first {
+                guard Syntax.isDecimal(Substring(value)) else { throw .invalid }
+                guard value.utf8.count <= 5, let n = Int(value), n <= limit else {
+                    throw mediaType != nil ? Denial(413, "payload_too_large") : .invalid
+                }
+                length = n
+            }
+            if let mediaType {
+                guard map["content-type"]?.first == mediaType else { throw Denial(415, "unsupported_media_type") }
+                if length == 0 { throw .invalid }
+            } else if map["content-type"] != nil || map["content-digest"] != nil || map["transfer-encoding"] != nil {
+                throw .invalid
+            }
+        }
+
+        /// The received content, once it agrees with the framing.
+        func collect(_ body: [UInt8]?) throws(Denial) -> [UInt8] {
+            let body = body ?? []
+            if body.count > limit { throw limit > 0 ? Denial(413, "payload_too_large") : .invalid }
+            if let length, length != body.count { throw .invalid }
+            if limit > 0 && body.isEmpty { throw .invalid }
+            return body
+        }
     }
 
     /// CP-AP-001 §13: a comma in a security field counts as a repeated field.
@@ -53,27 +95,10 @@ enum Authentication {
     static func inspect(_ request: ProviderRequest, route: Route, offer: ServiceOffer) throws(Denial) -> SignedRequest {
         let map = try headers(request.headers, authority: offer.authority)
         // proofSyntax
-        for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
-        for name in ["content-length", "transfer-encoding"] where (map[name]?.count ?? 0) > 1 { throw .invalid }
-        if repeats(map, "content-type") { throw .invalid }
-        if map["content-length"] != nil && map["transfer-encoding"] != nil { throw .invalid }
         let bodyRequired = route.kind.hasContent
-        let cap = bodyRequired ? (route.kind == .append ? 65536 : 16384) : 0
-        var length: Int?
-        if let value = map["content-length"]?.first {
-            guard Syntax.isDecimal(Substring(value)) else { throw .invalid }
-            guard value.utf8.count <= 5, let n = Int(value), n <= cap else {
-                throw bodyRequired ? Denial(413, "payload_too_large") : .invalid
-            }
-            length = n
-        }
-        if bodyRequired {
-            let expected = route.kind == .append ? "application/octet-stream" : "application/json"
-            guard map["content-type"]?.first == expected else { throw Denial(415, "unsupported_media_type") }
-            if length == 0 { throw .invalid }
-        } else if map["content-type"] != nil || map["content-digest"] != nil || map["transfer-encoding"] != nil {
-            throw .invalid
-        }
+        let mediaType = route.kind == .append ? "application/octet-stream" : "application/json"
+        let content = try Content(map, mediaType: bodyRequired ? mediaType : nil,
+                                  limit: bodyRequired ? (route.kind == .append ? 65536 : 16384) : 0)
         if route.kind != .append && map["circlepost-message-id"] != nil { throw .invalid }
         var messageID: String?
         let repeatsMessageID = repeats(map, "circlepost-message-id")
@@ -107,16 +132,7 @@ enum Authentication {
             contentType = type
         }
         // collectBody
-        let body: [UInt8]
-        if let bytes = request.body {
-            if bytes.count > cap { throw cap > 0 ? Denial(413, "payload_too_large") : .invalid }
-            if let length, length != bytes.count { throw .invalid }
-            body = bytes
-        } else {
-            guard length == nil || length == 0 else { throw .invalid }
-            body = []
-        }
-        if bodyRequired && body.isEmpty { throw .invalid }
+        let body = try content.collect(request.body)
         if let digest, [UInt8](SHA256.hash(data: body)) != digest { throw .failed }
         // signatureBase
         var lines = [
