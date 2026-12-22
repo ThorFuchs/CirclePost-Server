@@ -11,10 +11,11 @@ import SQLiteSwift
 /// Version 3 (draft.23, CP-E01) keeps the tables; a draft.22 store that holds
 /// Circles is refused, because every label changed.
 /// Version 4 adds the CP-CA-001 client admission tables (additive).
+/// Version 5 adds the last observed second (additive).
 enum Store {
     static let fileName = "circle-provider.sqlite"
     /// The store's `PRAGMA user_version`.
-    static let schemaVersion = 4
+    static let schemaVersion = 5
 
     static let migrations = [
         // Version 1 was the draft.20 schema (client-chosen CircleIDs and
@@ -44,6 +45,24 @@ enum Store {
         // profile is configured).
         SQLiteMigration(version: 4, name: "circlepost-client-admission") { (t: SQLiteTransaction) throws(SQLiteError) in
             try t.executeScript(AdmissionStore.schema)
+        },
+        // Version 5: the last second this store acted on (CP-RT-001 §2). An
+        // existing store starts from the latest time it has recorded.
+        SQLiteMigration(version: 5, name: "circlepost-observed-clock") { (t: SQLiteTransaction) throws(SQLiteError) in
+            try t.executeScript("""
+                CREATE TABLE observed_clock(
+                  singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton = 1),
+                  last_second INTEGER NOT NULL CHECK(last_second >= 0)
+                ) STRICT;
+                INSERT INTO observed_clock(singleton,last_second) VALUES (1, max(
+                  (SELECT coalesce(max(created_at),0) FROM circles),
+                  (SELECT coalesce(max(closed_at),0) FROM circles),
+                  (SELECT coalesce(max(stored_at),0) FROM messages),
+                  (SELECT coalesce(max(consumed_at),0) FROM request_nonces),
+                  (SELECT coalesce(max(departed_at),0) FROM leave_receipts)));
+                CREATE TRIGGER observed_clock_forward BEFORE UPDATE ON observed_clock WHEN NEW.last_second < OLD.last_second
+                  BEGIN SELECT RAISE(ABORT,'the observed clock never goes back'); END;
+                """)
         },
     ]
 

@@ -57,7 +57,9 @@ The settings (Cmd-,) choose the listen address and port (default
 the data directory (default: a new temporary directory per start). The
 provider always offers the baseline of edition 0.1.0-draft.23
 (`capabilities-core.json`). A data directory written by an earlier edition is
-refused at start (fresh stores only, no migration).
+refused at start (fresh stores only, no migration). The test clock offset is
+not stored: a kept data directory whose clock was advanced answers 503 after
+a new start until the real time has caught up.
 
 The **clock** menu moves the provider's test clock forward (one minute up to
 31 days), for formation expiry, rotation expiry and retention. The clock never

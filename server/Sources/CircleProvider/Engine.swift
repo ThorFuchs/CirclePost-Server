@@ -16,9 +16,10 @@ struct EventNote: Sendable {
 
 /// One request against the store, inside one write transaction. A port of
 /// the request paths of NamespaceAdmission, first-provision.mjs and
-/// DeliveryStore of the Node provider. Its integrity self-checks (catalog,
-/// bounded audits, execution revocation) are left out: this provider is the
-/// only writer of its own database.
+/// DeliveryStore of the Node provider. Of its integrity self-checks only the
+/// clock and the log and counter checks are here (see `observeClock` and
+/// `audit`), not the catalog pin and execution revocation: this provider is
+/// the only writer of its own database.
 struct Engine {
     let tx: Tx
     let offer: ServiceOffer
@@ -27,6 +28,8 @@ struct Engine {
     let generateCircleID: @Sendable () -> String
     /// CP-CA-001 client admission, when the profile is configured.
     let admission: AdmissionConfiguration?
+    /// Circles whose rows failed the last audit; they are not served.
+    let quarantined: Set<String>
     var note = EventNote()
 
     static let maxSequence = Int64.max - 1
@@ -41,8 +44,9 @@ struct Engine {
 
     init(tx: Tx, offer: ServiceOffer, now: Int64, keys: ValidatedKeys,
          generateCircleID: @escaping @Sendable () -> String = Engine.randomCircleID,
-         admission: AdmissionConfiguration? = nil) {
+         admission: AdmissionConfiguration? = nil, quarantined: Set<String> = []) {
         self.admission = admission
+        self.quarantined = quarantined
         self.tx = tx
         self.offer = offer
         self.now = now
@@ -54,6 +58,33 @@ struct Engine {
     /// CSPRNG, canonical unpadded base64url, not derived from any request field.
     static func randomCircleID() -> String {
         SymmetricKey(size: .bits128).withUnsafeBytes { Base64.url(Array($0)) }
+    }
+
+    // MARK: - Qualified time and state
+
+    /// CP-RT-001 §2 and CP-BR-001 §4: time never goes back. The store keeps
+    /// the last second it acted on, across restarts and for all its Circles;
+    /// while the clock reads less, nothing is served, stored or expired.
+    func observeClock() throws {
+        let last = try tx.one("SELECT last_second FROM observed_clock").int("last_second")
+        guard now >= last else { throw ClockRegression(now: now, last: last) }
+        if now > last { try tx.exec("UPDATE observed_clock SET last_second=?", [.integer(now)]) }
+    }
+
+    /// Compares a Circle's counters with its message rows (CP-RL-001 §4):
+    /// the log is exactly floor...head without a hole, in stored order, and
+    /// the retained totals are its row count and payload bytes.
+    private func audit(_ m: Meta) throws {
+        let r = try tx.one("""
+            SELECT count(*) AS n, coalesce(sum(length(payload)),0) AS bytes, min(sequence) AS first, max(sequence) AS last,
+                   coalesce(max(stored_at),0) AS newest, coalesce(sum(stored_at < previous),0) AS disordered
+            FROM (SELECT sequence, payload, stored_at, lag(stored_at) OVER (ORDER BY sequence) AS previous
+                  FROM messages WHERE circle_id=?)
+            """, [.text(m.circleID)])
+        let n = try r.int("n")
+        guard n == m.count, try r.int("bytes") == m.bytes, try r.int("disordered") == 0, try r.int("newest") <= now,
+              try n == 0 || (r.int("first") == m.floor && r.int("last") == m.head)
+        else { throw ProviderFault("the message rows do not match the Circle's counters") }
     }
 
     // MARK: - Namespace
@@ -121,6 +152,7 @@ struct Engine {
                                                       memberID: signed.memberID, keyID: signed.keyID),
               keys.isValid(key), signed.verify(publicKey: key) else { throw Denial.failed }
         note.memberID = signed.memberID
+        try observeClock()
         guard signed.validTime(now) else { throw Denial.signatureExpired }
         let d = try Formation.validateProvisionBody(signed.body)
         try Formation.checkFirstProvision(d, origin: offer.origin, formationID: route.formationID,
@@ -183,6 +215,9 @@ struct Engine {
               case let key = try stored.blob("public_key"), keys.isValid(key), signed.verify(publicKey: key)
         else { throw Denial.failed }
         note.memberID = signed.memberID
+        // CP-AP-001 §15 step 3: after the proof, before anything it decides.
+        try observeClock()
+        guard !quarantined.contains(route.circleID) else { throw ProviderFault("the Circle failed its last audit") }
         let op = try Operation(route: route, signed: signed)
         var m = try meta(route.circleID)
         let eligible = try classify(&m, signed, op)
@@ -259,7 +294,7 @@ struct Engine {
 
     private func meta(_ circleID: String) throws -> Meta {
         let r = try tx.one("SELECT * FROM circles WHERE circle_id=?", [.text(circleID)])
-        return Meta(
+        let m = Meta(
             circleID: circleID, state: try r.text("circle_state"), outcome: try r.text("formation_outcome"),
             formationID: try r.text("formation_id"), creatorMemberID: try r.text("creator_member_id"),
             formationExpiresAt: try r.int("formation_expires_at"), abortMemberID: try r.optionalText("formation_abort_member_id"),
@@ -267,6 +302,10 @@ struct Engine {
             head: try r.int("head_sequence"), floor: try r.int("retention_floor"), closedAt: try r.optionalInt("closed_at"),
             finalHead: try r.optionalInt("final_head"), count: try r.int("retained_message_count"),
             bytes: try r.int("retained_payload_bytes"))
+        guard m.count == m.head - m.floor + 1, m.bytes >= m.count, m.count > 0 || m.bytes == 0,
+              m.closedAt == nil ? m.finalHead == nil : m.finalHead == m.head
+        else { throw ProviderFault("incoherent Circle counters") }
+        return m
     }
 
     struct Member {
@@ -795,6 +834,7 @@ extension Engine {
     /// creates an unrelated Circle with a new CircleID).
     mutating func retire(_ circleID: String) throws -> RetirementOutcome {
         guard Syntax.isID(circleID) else { throw ProviderFault("invalid CircleID") }
+        try observeClock()
         guard let current = try record(circleID: circleID) else { return .retired }
         guard current.phase == "committed" else { return .deferred("uncertain-reservation") }
         var m = try meta(circleID)
@@ -839,11 +879,14 @@ extension Engine {
     /// The scheduled cleanup of one Circle (CP-RT-001 §4 and §5): what
     /// requests otherwise do on access also happens to a Circle nobody
     /// reads. Ends a due formation, expires due rotations, messages and
-    /// nonces, and retires the Circle once its last window has ended.
+    /// nonces, and retires the Circle once its last window has ended. A
+    /// Circle that fails its audit is left as it is.
     mutating func maintain(_ circleID: String) throws -> (expiredMessages: Int64, retired: Bool) {
+        try observeClock()
         guard let current = try record(circleID: circleID), current.phase == "committed" else { return (0, false) }
         let c = SQLiteValue.text(circleID)
         var m = try meta(circleID)
+        try audit(m)
         if m.state == "pending" && now >= m.formationExpiresAt {
             m = try terminatePending(m, outcome: "expired", aborter: nil)
         }
@@ -853,6 +896,16 @@ extension Engine {
         try tx.exec("DELETE FROM request_nonces WHERE circle_id=? AND expires_at<?", [c, .integer(now)])
         let retired = try m.state == "closed" && retire(circleID) == .retired
         return (before - m.count, retired)
+    }
+}
+
+/// The clock reads less than a second the store has already acted on.
+/// Service resumes by itself once the clock has caught up.
+struct ClockRegression: Error, CustomStringConvertible {
+    var now: Int64
+    var last: Int64
+    var description: String {
+        "the clock went back: it reads \(now), \(last - now) s before the last observed second \(last); not serving until it catches up"
     }
 }
 
