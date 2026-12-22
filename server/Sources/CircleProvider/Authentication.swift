@@ -35,6 +35,13 @@ struct SignedRequest: Sendable {
 enum Authentication {
     private static let forbidden: Set<String> = ["authorization", "cookie", "range", "content-encoding", "trailer"]
 
+    /// CP-AP-001 §13 for discovery, the operation without a proof: bounded
+    /// headers, the pinned Host and none of the forbidden fields.
+    static func inspectDiscovery(_ request: ProviderRequest, offer: ServiceOffer) throws(Denial) {
+        let map = try headers(request.headers, authority: offer.authority)
+        for name in map.keys where forbidden.contains(name) || name.hasPrefix("if-") { throw .invalid }
+    }
+
     static func inspect(_ request: ProviderRequest, route: Route, offer: ServiceOffer) throws(Denial) -> SignedRequest {
         let map = try headers(request.headers, authority: offer.authority)
         // proofSyntax

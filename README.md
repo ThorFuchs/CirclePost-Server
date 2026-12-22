@@ -7,6 +7,7 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 | [`server/`](server/README.md) | Swift package `CircleProvider`: the HTTP-framework-free core (routing, request proof verification, formation, Core/Pull operations, SQLite store), the Hummingbird server and the `circle-provider` executable |
 | [`monitor/`](monitor/README.md) | Circle Monitor: a SwiftUI app for macOS that runs the server in-process and shows Circles, members and requests; the `CircleMonitorKit` library is tested on Linux |
 | `scripts/build-monitor-app.sh` | builds the monitor as an ad-hoc-signed macOS app bundle |
+| `scripts/local-ca.sh` | makes a private CA and a server certificate for TLS on the local network |
 | `vendor/` | the discovery fixture the tests and the monitor bundle use |
 
 **Local development only.** No conformance, qualification or security claim; nothing is deployed.
@@ -28,6 +29,18 @@ Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error code
 ```
 
 `privateKey` is a PKCS#8 PEM file of an RSA 2048 key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`), relative to the configuration file. Only hashes of enrollment tokens are configured. The store schema is version 4 (the admission tables are additive). Profile status: candidate, no conformance claim; CP-CA-001 §9 stays NOT_RUN.
+
+## TLS on the local network
+
+Real devices reach the server over HTTPS. `circle-provider` can terminate TLS itself with `--tls-certificate` and `--tls-key` (TLS 1.2 or later, HTTP/1.1); it then is the CirclePost origin, so `--origin` must be the address the devices use:
+
+    scripts/local-ca.sh ~/circlepost-ca my-mac.local
+    swift run --package-path server circle-provider \
+      --capabilities vendor/circlepost-spec/capabilities-core.json \
+      --host 0.0.0.0 --port 8443 --origin https://my-mac.local:8443 \
+      --tls-certificate ~/circlepost-ca/server.pem --tls-key ~/circlepost-ca/server-key.pem
+
+Install `ca.pem` on each device and trust it there. The CA can only issue for the names given to the script and their subdomains (critical name constraints); keep `ca-key.pem` private all the same. Everything stays in the directory you name, outside the repository. Without the two options the server speaks plain HTTP and stands in for a TLS edge, for loopback use. Not yet run with a real device.
 
 ## Test
 

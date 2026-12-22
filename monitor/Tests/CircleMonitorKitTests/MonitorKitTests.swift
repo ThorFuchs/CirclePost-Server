@@ -106,7 +106,7 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         #expect(model.log.totalRequests == 2 && model.log.deniedRequests == 1)
         let entries = model.log.entries()
         #expect(entries.map(\.event.operation) == ["head", "discovery"])
-        #expect(entries[0].event.problemCode == "circlepost.authentication_failed")  // an unknown Circle
+        #expect(entries[0].event.problemCode == "circlepost.authentication_required")  // an unknown Circle
         #expect(model.log.circles[circleID]?.denied == 1)
 
         await model.restartStore()
