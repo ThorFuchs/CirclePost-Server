@@ -211,8 +211,7 @@ extension Engine {
     mutating func issueAdmissionTokens(_ request: ProviderRequest, config: AdmissionConfiguration) throws -> ProviderResponse {
         let map = try Authentication.headers(request.headers, authority: offer.authority)
         for name in map.keys where ["authorization", "cookie", "range", "content-encoding", "trailer", "transfer-encoding",
-                                    "circlepost-member-id", "signature-input", "signature", "content-digest",
-                                    "circlepost-admission-token"].contains(name) || name.hasPrefix("if-") {
+                                    "circlepost-member-id", "signature-input", "signature", "content-digest"].contains(name) || name.hasPrefix("if-") {
             throw Denial.invalid
         }
         if Authentication.repeats(map, "content-type") { throw Denial.invalid }

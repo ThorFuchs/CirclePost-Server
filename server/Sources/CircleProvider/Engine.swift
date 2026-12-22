@@ -9,7 +9,7 @@ struct EventNote: Sendable {
     /// The Provider-assigned CircleID the request resolved to, if any.
     var circleID: String?
     var memberID: String?
-    var sequence: Int64?
+    var sequence: UInt64?
     var payloadBytes: Int?
     var circleState: String?
 }
@@ -32,7 +32,8 @@ struct Engine {
     let quarantined: Set<String>
     var note = EventNote()
 
-    static let maxSequence = Int64.max - 1
+    /// The last assignable sequence; the value after it is only ever a floor.
+    static let maxSequence = UInt64.max - 1
     static let leaveReceiptSeconds: Int64 = 86400
     static let rotationSeconds: Int64 = 3600
     static let maxLifetimeKeys: Int64 = 64
@@ -83,7 +84,7 @@ struct Engine {
             """, [.text(m.circleID)])
         let n = try r.int("n")
         guard n == m.count, try r.int("bytes") == m.bytes, try r.int("disordered") == 0, try r.int("newest") <= now,
-              try n == 0 || (r.int("first") == m.floor && r.int("last") == m.head)
+              try n == 0 || (r.sequence("first") == m.floor && r.sequence("last") == m.head)
         else { throw ProviderFault("the message rows do not match the Circle's counters") }
     }
 
@@ -284,10 +285,10 @@ struct Engine {
         var abortMemberID: String?
         var rosterCommitment: String
         var provisionJCS: [UInt8]
-        var head: Int64
-        var floor: Int64
+        var head: UInt64
+        var floor: UInt64
         var closedAt: Int64?
-        var finalHead: Int64?
+        var finalHead: UInt64?
         var count: Int64
         var bytes: Int64
     }
@@ -299,10 +300,11 @@ struct Engine {
             formationID: try r.text("formation_id"), creatorMemberID: try r.text("creator_member_id"),
             formationExpiresAt: try r.int("formation_expires_at"), abortMemberID: try r.optionalText("formation_abort_member_id"),
             rosterCommitment: try r.text("roster_commitment"), provisionJCS: try r.blob("provision_jcs"),
-            head: try r.int("head_sequence"), floor: try r.int("retention_floor"), closedAt: try r.optionalInt("closed_at"),
-            finalHead: try r.optionalInt("final_head"), count: try r.int("retained_message_count"),
+            head: try r.sequence("head_sequence"), floor: try r.sequence("retention_floor"), closedAt: try r.optionalInt("closed_at"),
+            finalHead: try r.optionalSequence("final_head"), count: try r.int("retained_message_count"),
             bytes: try r.int("retained_payload_bytes"))
-        guard m.count == m.head - m.floor + 1, m.bytes >= m.count, m.count > 0 || m.bytes == 0,
+        guard m.floor >= 1, m.head <= Engine.maxSequence, m.floor <= m.head + 1,
+              UInt64(exactly: m.count) == m.head + 1 - m.floor, m.bytes >= m.count, m.count > 0 || m.bytes == 0,
               m.closedAt == nil ? m.finalHead == nil : m.finalHead == m.head
         else { throw ProviderFault("incoherent Circle counters") }
         return m
@@ -451,15 +453,15 @@ struct Engine {
         guard let last = expired.last else { return m }
         var expected = m.floor, bytes: Int64 = 0
         for row in expired {
-            guard try row.int("sequence") == expected else { throw ProviderFault("expired rows are not a prefix") }
+            guard try row.sequence("sequence") == expected else { throw ProviderFault("expired rows are not a prefix") }
             expected += 1
             bytes += try row.int("bytes")
         }
-        try tx.exec("DELETE FROM messages WHERE circle_id=? AND sequence<=?", [c, .integer(try last.int("sequence"))])
+        try tx.exec("DELETE FROM messages WHERE circle_id=? AND sequence<=?", [c, .sequence(try last.sequence("sequence"))])
         try tx.exec("""
             UPDATE circles SET retention_floor=?,retained_message_count=retained_message_count-?,
               retained_payload_bytes=retained_payload_bytes-? WHERE circle_id=?
-            """, [.integer(expected), .integer(Int64(expired.count)), .integer(bytes), c])
+            """, [.sequence(expected), .integer(Int64(expired.count)), .integer(bytes), c])
         return try meta(m.circleID)
     }
 
@@ -475,7 +477,7 @@ struct Engine {
     }
 
     private func fetch(_ m: Meta, _ op: Operation) throws -> ProviderResponse {
-        let h = UInt64(m.head), f = UInt64(m.floor)
+        let h = m.head, f = m.floor
         if op.after > h { throw Denial(400, "cursor_ahead") }
         if op.after + 1 < f {
             throw Denial(410, "cursor_expired", extra: [
@@ -486,16 +488,17 @@ struct Engine {
         let rows = try tx.rows("""
             SELECT sequence, stored_at, length(payload) AS bytes FROM messages
             WHERE circle_id=? AND sequence>? ORDER BY sequence LIMIT ?
-            """, [c, .integer(Int64(op.after)), .integer(Int64(op.pageLimit))])
+            """, [c, .sequence(op.after), .integer(Int64(op.pageLimit))])
         var messages: [WireJSON] = []
         var total = 0
-        var expected = Int64(op.after) + 1
+        // At most the reserved value: the cursor is not ahead of the head.
+        var expected = op.after + 1
         for row in rows {
-            let sequence = try row.int("sequence"), size = Int(try row.int("bytes")), stored = try row.int("stored_at")
+            let sequence = try row.sequence("sequence"), size = Int(try row.int("bytes")), stored = try row.int("stored_at")
             guard sequence == expected, stored + offer.retentionSeconds > now else { throw ProviderFault("invalid snapshot") }
             if total + size > Engine.maxPageBytes { break }
             let record = try tx.one("SELECT sender_member_id, message_id, payload FROM messages WHERE circle_id=? AND sequence=?",
-                                    [c, .integer(sequence)])
+                                    [c, .sequence(sequence)])
             messages.append(.object([
                 ("messageID", .string(try record.text("message_id"))),
                 ("senderMemberID", .string(try record.text("sender_member_id"))),
@@ -506,7 +509,7 @@ struct Engine {
             expected += 1
             total += size
         }
-        if UInt64(op.after) < h && messages.isEmpty { throw ProviderFault("missing snapshot row") }
+        if op.after < h && messages.isEmpty { throw ProviderFault("missing snapshot row") }
         var body: [(String, WireJSON)] = [
             ("messages", .array(messages)), ("nextCursor", .string(String(expected - 1))),
             ("headAtRead", .string(String(m.head))), ("retentionFloorAtRead", .string(String(m.floor))),
@@ -527,8 +530,8 @@ struct Engine {
             SELECT sequence, payload, payload_sha256, stored_at FROM messages
             WHERE circle_id=? AND sender_member_id=? AND message_id=?
             """, [c, .text(s.memberID), .text(op.messageID)]) {
-            let sequence = try existing.int("sequence")
-            guard try existing.blob("payload") == payload, Int64(op.atHead) == sequence - 1 else {
+            let sequence = try existing.sequence("sequence")
+            guard try existing.blob("payload") == payload, op.atHead == sequence - 1 else {
                 throw Denial(409, "message_id_conflict")
             }
             guard try existing.text("payload_sha256") == digest else { throw ProviderFault("incoherent retained digest") }
@@ -538,8 +541,8 @@ struct Engine {
         guard let issued = Syntax.messageIDIssued(op.messageID) else { throw Denial.invalid }
         if issued > now + 60 { throw Denial.invalid }
         if now >= issued + 86400 { throw Denial(410, "message_id_expired") }
-        if op.atHead < UInt64(m.head) { throw Denial(409, "head_changed") }
-        if op.atHead > UInt64(m.head) { throw Denial.invalid }
+        if op.atHead < m.head { throw Denial(409, "head_changed") }
+        if op.atHead > m.head { throw Denial.invalid }
         if m.head >= Engine.maxSequence || now > Syntax.maxTime - offer.retentionSeconds { throw Denial.unavailable }
         let w = try tx.one("SELECT day_bucket, new_appends FROM resource_windows WHERE circle_id=? AND member_id=?",
                            [c, .text(s.memberID)])
@@ -556,16 +559,16 @@ struct Engine {
         try tx.exec("""
             INSERT INTO messages(circle_id,sequence,sender_member_id,message_id,payload,payload_sha256,stored_at)
             VALUES (?,?,?,?,?,?,?)
-            """, [c, .integer(next), .text(s.memberID), .text(op.messageID), .blob(payload), .text(digest), .integer(now)])
+            """, [c, .sequence(next), .text(s.memberID), .text(op.messageID), .blob(payload), .text(digest), .integer(now)])
         try tx.exec("""
             UPDATE circles SET head_sequence=?,retained_message_count=retained_message_count+1,
               retained_payload_bytes=retained_payload_bytes+? WHERE circle_id=?
-            """, [.integer(next), .integer(Int64(payload.count)), c])
+            """, [.sequence(next), .integer(Int64(payload.count)), c])
         note.sequence = next
         return appendResponse(201, op.messageID, next, digest, now)
     }
 
-    private func appendResponse(_ status: Int, _ messageID: String, _ sequence: Int64, _ digest: String,
+    private func appendResponse(_ status: Int, _ messageID: String, _ sequence: UInt64, _ digest: String,
                                 _ storedAt: Int64) -> ProviderResponse {
         .json(status, .object([
             ("messageID", .string(messageID)), ("sequence", .string(String(sequence))),

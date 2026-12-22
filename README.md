@@ -8,13 +8,13 @@ A self-hosted CirclePost Delivery Service in Swift, for local development and th
 | [`monitor/`](monitor/README.md) | Circle Monitor: a SwiftUI app for macOS that runs the server in-process and shows Circles, members and requests; the `CircleMonitorKit` library is tested on Linux |
 | `scripts/build-monitor-app.sh` | builds the monitor as an ad-hoc-signed macOS app bundle |
 | `scripts/local-ca.sh` | makes a private CA and a server certificate for TLS on the local network |
-| `vendor/` | the discovery fixture the tests and the monitor bundle use |
+| `vendor/` | the discovery fixture the tests and the monitor bundle use, and the shared wire boundary values the tests run |
 
 **Local development only.** No conformance, qualification or security claim; nothing is deployed.
 
 ## Status
 
-Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
+Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at SDK commit `ae342fe`) under CP-E01 §6; the SDK repository uses SHA-256 Git objects, so its history could not be carried over. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture and `wire-boundaries.json` (CP-E09), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
 
 ## Client admission (CP-CA-001)
 
