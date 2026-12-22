@@ -240,6 +240,7 @@ extension Engine {
         }
         // Cheap checks: issuedAt within the signature window, the replay
         // digest, the namespace-wide bound.
+        try observeClock()
         guard issuedAt >= now - 300, issuedAt <= now + 60 else { throw Engine.admissionRejected }
         let core = try StrictJSON.object([("attester", .string(attester)), ("issuedAt", object["issuedAt"]!),
                                           ("tokenKeyID", .string(tokenKeyIDText)), ("blindedMessages", .array(items))])

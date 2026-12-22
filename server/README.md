@@ -77,10 +77,22 @@ The wire behaviour is meant to be the same. These are the known differences:
    provision reserves and commits its namespace record in that one
    transaction, so no uncertain `reserved` record survives a fault (the Node
    harness keeps one, with its live slot, after an execution loss).
-3. **No integrity self-audit.** The schema catalog pin, the bounded restart
-   audits, the per-Circle offer pin, the formation snapshot recheck and
-   execution revocation are not ported. This provider is the only writer of
-   its own database.
+3. **Smaller self-audit.** Two checks fail closed with `503
+   circlepost.delivery_service_unavailable`:
+   - *Clock* (CP-RT-001 §2): the store keeps the last second it acted on, one
+     value for all its Circles. While the clock reads less, no proven request
+     is served and no cleanup runs; service resumes by itself once the clock
+     has caught up. A clock that was far ahead therefore blocks the store for
+     that long. That includes the test clock: a kept `--dir` does not serve
+     after a restart that loses the advanced offset. A forward jump is not
+     detected.
+   - *Log and counters* (CP-RL-001 §4): opening the store and every cleanup
+     compare each Circle's head, floor and retained totals with its message
+     rows. A Circle that differs is not served or changed; the others are.
+
+   The schema catalog pin, the per-Circle offer pin, the formation snapshot
+   recheck and execution revocation are not ported. This provider is the only
+   writer of its own database.
 4. **Retention expiry** removes every due message in one transaction. The
    Node harness removes 128 per request and answers 503 while more remain.
    Besides that, a cleanup (`CircleProvider.maintain()`) runs when the store

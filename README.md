@@ -28,7 +28,7 @@ Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error code
  "enrollmentTokens":[{"sha256":"<b64url SHA-256 of the token>","expiresAt":1893456000,"revoked":false}]}
 ```
 
-`privateKey` is a PKCS#8 PEM file of an RSA 2048 key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`), relative to the configuration file. Only hashes of enrollment tokens are configured. The store schema is version 4 (the admission tables are additive). Profile status: candidate, no conformance claim; CP-CA-001 §9 stays NOT_RUN.
+`privateKey` is a PKCS#8 PEM file of an RSA 2048 key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`), relative to the configuration file. Only hashes of enrollment tokens are configured. The admission tables came with store schema version 4 and are additive. Profile status: candidate, no conformance claim; CP-CA-001 §9 stays NOT_RUN.
 
 ## TLS on the local network
 

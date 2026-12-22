@@ -52,6 +52,10 @@ public actor CircleProvider {
     /// The CircleID source; a CSPRNG, replaced only by tests.
     var generateCircleID: @Sendable () -> String = Engine.randomCircleID
     var database: SQLiteDatabase?
+    /// Whether this opening of the store has been audited and cleaned.
+    private var isMaintained = false
+    /// Circles whose rows failed the last audit: 503 until one passes.
+    private var quarantined: Set<String> = []
 
     /// - Parameters:
     ///   - clock: The current UTC second (the control listener adds a
@@ -64,7 +68,7 @@ public actor CircleProvider {
         (events, eventSink) = AsyncStream.makeStream(of: ProviderEvent.self, bufferingPolicy: .bufferingNewest(4096))
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         database = try await Self.open(directory)
-        _ = try await maintain()
+        try await maintainBeforeServing()
     }
 
     /// Opens or creates the store. A store of another schema version (such
@@ -92,8 +96,9 @@ public actor CircleProvider {
     public func restart() async throws {
         await database?.close()
         database = nil
+        isMaintained = false
         database = try await Self.open(directory)
-        _ = try await maintain()
+        try await maintainBeforeServing()
     }
 
     public func close() async {
@@ -128,14 +133,18 @@ public actor CircleProvider {
         }
         if route.kind.isFormation { event.formationID = route.formationID }
         else if route.kind != .admissionTokens { event.circleID = route.circleID }
+        if !isMaintained {
+            do { try await maintainBeforeServing() } catch { return .problem(.unavailable) }
+        }
         guard let database else { return .problem(.unavailable) }
+        let quarantined = self.quarantined
         let offer = capabilities.offer, keys = self.keys, clock = self.clock, generate = generateCircleID
         let admission = capabilities.admission
         let outcome: Outcome
         do {
             outcome = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Outcome> in
                 var engine = Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys, generateCircleID: generate,
-                                    admission: admission)
+                                    admission: admission, quarantined: quarantined)
                 do {
                     let response = try engine.run(request, route: route)
                     return .commit(.answered(response, engine.note))
@@ -168,6 +177,16 @@ public actor CircleProvider {
 }
 
 extension CircleProvider {
+    /// Overdue cleanup and the audit come before serving (CP-RT-001 §4).
+    /// With a clock that went back neither can run: every proven request is
+    /// then answered with 503, and the first one after the clock has caught
+    /// up runs them.
+    private func maintainBeforeServing() async throws {
+        do { try await maintain() } catch let regression as ClockRegression {
+            FileHandle.standardError.write(Data("circle-provider: \(regression)\n".utf8))
+        }
+    }
+
     /// Private maintenance, not reachable over HTTP: retires a terminal
     /// Circle once all its windows have ended, deleting its rows and its
     /// namespace record (no tombstone). See `RetirementOutcome`.
@@ -190,17 +209,30 @@ extension CircleProvider {
     /// overdue cleanup before serving): opening the store runs it, and
     /// `MaintenanceService` repeats it. One transaction per Circle, so
     /// requests are served in between. A Circle whose rows are inconsistent
-    /// is counted and left as it is; the others are still cleaned.
+    /// is counted, left as it is and not served; the others are still
+    /// cleaned. Throws, and changes nothing, while the clock is behind the
+    /// last observed second.
     @discardableResult
     public func maintain() async throws -> MaintenanceReport {
         guard let database else { throw ProviderFault("the provider is closed") }
         let offer = capabilities.offer, keys = self.keys, clock = self.clock
+        // First of all, so that a clock that went back is no Circle's fault.
+        try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Result<Void, any Error>> in
+            do {
+                try Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys).observeClock()
+                return .commit(.success(()))
+            } catch let error as SQLiteError {
+                throw error
+            } catch {
+                return .rollback(.failure(error))
+            }
+        }.get()
         let ids = try await database.read { (t: SQLiteTransaction) throws(SQLiteError) -> [SQLiteRow] in
             try t.query("SELECT circle_id FROM circle_records ORDER BY circle_id")
         }.map { try $0.text("circle_id") }
         var report = MaintenanceReport()
         for id in ids {
-            let result = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Result<MaintenanceReport, ProviderFault>> in
+            let result = try await database.writeOrRollback { (t: SQLiteTransaction) throws(SQLiteError) -> SQLiteTransactionOutcome<Result<MaintenanceReport, any Error>> in
                 var engine = Engine(tx: Tx(t: t), offer: offer, now: clock(), keys: keys)
                 do {
                     let done = try engine.maintain(id)
@@ -208,15 +240,18 @@ extension CircleProvider {
                 } catch let error as SQLiteError {
                     throw error
                 } catch {
-                    return .rollback(.failure(ProviderFault(String(describing: error))))
+                    return .rollback(.failure(error))
                 }
             }
             switch result {
             case .success(let done):
                 report.expiredMessages += done.expiredMessages
                 report.retiredCircles += done.retiredCircles
+                quarantined.remove(id)
+            case .failure(let regression as ClockRegression): throw regression
             case .failure(let fault):
                 report.faultyCircles += 1
+                quarantined.insert(id)
                 FileHandle.standardError.write(Data("circle-provider maintenance fault: \(fault)\n".utf8))
             }
         }
@@ -224,6 +259,7 @@ extension CircleProvider {
             try AdmissionStore.expire(t, now: clock())
             return .commit(())
         }
+        isMaintained = true
         return report
     }
 
@@ -237,7 +273,7 @@ extension CircleProvider {
 public struct MaintenanceReport: Sendable, Equatable {
     public var expiredMessages: Int64 = 0
     public var retiredCircles = 0
-    /// Circles left alone because their rows are inconsistent.
+    /// Circles left alone, and not served, because their rows are inconsistent.
     public var faultyCircles = 0
 
     public init(expiredMessages: Int64 = 0, retiredCircles: Int = 0, faultyCircles: Int = 0) {
