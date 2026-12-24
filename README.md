@@ -1,7 +1,15 @@
-# CirclePost-Server
+<!-- circlepost-banner:start -->
+<h1 align="center" id="circlepost-server">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/identity/dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/identity/light.svg">
+    <img alt="CirclePost Server" src="docs/identity/light.png" width="100%">
+  </picture>
+</h1>
+<!-- circlepost-banner:end -->
 
 [![CI](https://github.com/ThorFuchs/CirclePost-Server/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/CirclePost-Server/actions/workflows/test.yml)
-[![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-125779.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
+[![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-9E1B5B.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 **A self-hosted CirclePost Delivery Service in Swift, with a monitor app for macOS.** It serves local development and the interop runs of the SDK.
