@@ -25,8 +25,8 @@ records (FormationID -> CircleID, phase `reserved` or `committed`), counted
 against `namespaceCapacity.maxLiveCircles`; there is no tombstone and no
 lifetime ceiling. The capabilities fixture must be edition 0.1.0-draft.23,
 with `namespaceCapacity` holding exactly `maxLiveCircles`. Optional client
-admission (CP-CA-001) is off unless `--admission` configures it (see the
-[repository README](../README.md#client-admission-cp-ca-001)).
+admission (CP-CA-001) is off unless `--admission` configures it (see
+[Client admission](../docs/guides/admission.md)).
 
 ## Layout
 
@@ -37,92 +37,15 @@ admission (CP-CA-001) is off unless `--admission` configures it (see the
 | `circle-provider` | Command line, compatible with `server.mjs` |
 | `CircleProviderTests` | Ed25519 edge cases and agreement with noble-curves, routing, strict JSON, in-process flows |
 
-## Run
+## Use it
 
-```bash
-swift run --package-path server circle-provider \
-  --capabilities vendor/circlepost-spec/capabilities-core.json
-```
+- [Quick start](../docs/guides/quick-start.md)
+- [All options](../docs/guides/options.md)
+- [TLS on the local network](../docs/guides/tls.md)
+- [Client admission](../docs/guides/admission.md)
+- [Test clock and restart](../docs/guides/test-clock.md)
+- [Differences from the Node harness](../docs/guides/node-harness.md)
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--capabilities` | required | The discovery fixture (edition 0.1.0-draft.23); the service offer is derived from it |
-| `--origin` | `https://provider.example:8443` | The external CirclePost origin the clients pin |
-| `--host` | `127.0.0.1` | Listen address |
-| `--port` | `0` (any) | Listen port |
-| `--dir` | a new temporary directory | Holds `circle-provider.sqlite`. Fresh stores only: a store written by an earlier edition (schema version 1, draft.20) is refused at start, never migrated |
-| `--tls-certificate`, `--tls-key` | off | PEM certificate chain and unencrypted key: the listener terminates TLS itself and is the origin, see the [repository README](../README.md#tls-on-the-local-network) |
-| `--admission` | off | CP-CA-001 client admission configuration (JSON) |
-| `--control-port` | off | Enables the loopback test control: `POST /clock {"advanceSeconds":n}`, `POST /restart`, `GET /clock` |
-
-It prints the same start line as the Node harness (with
-`"implementation":"swift"`) and one log line per answered request: method,
-target, status and problem code.
-
-`scripts/circle-s04-interop.sh` in CirclePost-SDK runs the interop suite against it with
-`CIRCLE_INTEROP_PROVIDER=swift`.
-
-## Differences from the Node harness
-
-The wire behaviour is meant to be the same. These are the known differences:
-
-1. **Storage.** One SQLite database for the whole namespace, with a
-   `circle_id` column, instead of one file per Circle plus a namespace file.
-   The namespace records (`circle_records`) live in the same database.
-2. **One transaction per request.** The Node harness admits a request
-   (nonce, rate counter) and executes it in two cuts. Here both run in one
-   write transaction that commits on every CirclePost answer, including denials. Only
-   an internal fault rolls back; its nonce is then not consumed. A first
-   provision reserves and commits its namespace record in that one
-   transaction, so no uncertain `reserved` record survives a fault (the Node
-   harness keeps one, with its live slot, after an execution loss).
-3. **Smaller self-audit.** Two checks fail closed with `503
-   circlepost.delivery_service_unavailable`:
-   - *Clock* (CP-RT-001 §2): the store keeps the last second it acted on, one
-     value for all its Circles. While the clock reads less, no proven request
-     is served and no cleanup runs; service resumes by itself once the clock
-     has caught up. A clock that was far ahead therefore blocks the store for
-     that long. That includes the test clock: a kept `--dir` does not serve
-     after a restart that loses the advanced offset. A forward jump is not
-     detected.
-   - *Log and counters* (CP-RL-001 §4): opening the store and every cleanup
-     compare each Circle's head, floor and retained totals with its message
-     rows. A Circle that differs is not served or changed; the others are.
-
-   The schema catalog pin, the per-Circle offer pin, the formation snapshot
-   recheck and execution revocation are not ported. This provider is the only
-   writer of its own database.
-4. **Retention expiry** removes every due message in one transaction. The
-   Node harness removes them in transactions of 128 rows, at most 128 of them
-   per request, and answers 503 while more remain.
-   Besides that, a cleanup (`CircleProvider.maintain()`) runs when the store
-   opens and then every hour (CP-RT-001 §4): it expires messages, rotations,
-   nonces, due formations and admission state of Circles nobody reads, and
-   retires Circles. It removes rows; free database pages, the WAL and backups
-   are not erased.
-5. **Sequences** cover the full wire range up to 2^64−2. SQLite integers are
-   signed, so a sequence column holds the value minus 2^63 (schema version 6;
-   an earlier store is converted when it opens). The Node harness keeps
-   decimal strings.
-6. **Retirement** is part of that cleanup, and also the private call
-   `CircleProvider.retire(circleID:)`; neither is reachable over HTTP. Once every window of a terminal Circle has ended (retention after
-   closure, Leave receipts, the formation grace E+300, nonces) it deletes all
-   the Circle's rows and its namespace record in one transaction: no tombstone,
-   the live slot is released, and a later provision of the same FormationID
-   creates an unrelated Circle with a new CircleID. The Node harness does this
-   in bounded batches with a per-Circle retirement seal.
-7. **Signature verification** uses CryptoKit/BoringSSL (cofactorless
-   RFC 8032), where the Node harness uses noble-curves with `zip215: false`.
-   Both accept every signature an honest signer makes; they can disagree only
-   on crafted signatures. The strict public key check itself (canonical
-   encoding, not the identity, prime-order subgroup) is implemented here,
-   because CryptoKit offers none. It agrees with noble-curves 2.4.0 on 640
-   recorded vectors (`Tests/CircleProviderTests/Vectors`).
-8. **HTTP edge.** SwiftNIO parses HTTP/1.1. It refuses some malformed framing
-   itself, with a 400 without a Problem body, and closes the connection
-   (CP-AP-001 §13 allows that). The provider checks the rest.
-9. **Push** is not offered. `PUT` and `DELETE
-   /v1/circles/{circleID}/push-subscriptions/{subscriptionID}` answer
-   `501 circlepost.feature_unavailable`, after the proof, membership,
-   lifecycle, nonce and rate checks (CP-0001 §7.8), as in the Node
-   harness.
+The command prints the same start line as the Node harness (with
+`"implementation":"swift"`). `scripts/circle-s04-interop.sh` in CirclePost-SDK
+runs the interop suite against it with `CIRCLE_INTEROP_PROVIDER=swift`.

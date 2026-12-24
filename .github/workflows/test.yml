@@ -18,3 +18,47 @@ jobs:
       - run: swift test --package-path server
       # Circle Monitor kit; the SwiftUI app is macOS only.
       - run: swift test --package-path monitor
+
+  site:
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    steps:
+      # Before the checkout, so that it is a real clone.
+      - name: Tools
+        run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends curl git jq openssl python3-venv
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Run the guides, build and check the site
+        run: |
+          python3 -m venv /tmp/docs-venv
+          /tmp/docs-venv/bin/pip install --require-hashes --only-binary=:all: -r docs/frame/requirements.txt
+          PATH="/tmp/docs-venv/bin:$PATH" docs/build.sh "$RUNNER_TEMP/site"
+      - name: Pack the site
+        run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C "$RUNNER_TEMP/site" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: ${{ runner.temp }}/site.tar.gz
+          retention-days: 30
+
+  site-in-chrome:
+    needs: site
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+      - run: |
+          mkdir site && tar -xzf site.tar.gz -C site
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" BROWSER_CHANNEL=chrome node docs/frame/browser-check.cjs site /CirclePost-Server/ screenshots \
+            guides/quick-start/ guides/monitor/ guides/tls/ guides/test-clock/ guides/admission/ guides/options/ guides/node-harness/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-screenshots
+          path: screenshots
+          retention-days: 30
