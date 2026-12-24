@@ -58,6 +58,8 @@ public actor CircleProvider {
     private var quarantined: Set<String> = []
 
     /// - Parameters:
+    ///   - capabilities: What the server offers, for one origin.
+    ///   - directory: Where the database lies. It is made if needed.
     ///   - clock: The current UTC second (the control listener adds a
     ///     forward-only test offset).
     public init(capabilities: Capabilities, directory: String,

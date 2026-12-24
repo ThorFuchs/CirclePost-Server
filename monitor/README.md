@@ -66,7 +66,7 @@ the certificate and the key that `scripts/local-ca.sh` makes. The provider
 then speaks HTTPS and is the origin itself: listen on `0.0.0.0`, and set the
 origin to the name in the certificate with the listen port, for example
 `https://my-mac.local:8787`. The app keeps only the two paths. See
-[TLS on the local network](../README.md#tls-on-the-local-network).
+[TLS on the local network](../docs/guides/tls.md).
 
 The **clock** menu moves the provider's test clock forward (one minute up to
 31 days), for formation expiry, rotation expiry and retention. The clock never

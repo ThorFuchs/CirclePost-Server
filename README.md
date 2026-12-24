@@ -41,49 +41,45 @@ The specification decides. A change to the protocol starts there as a numbered [
 
 The server is built on [Swift-SQLite](https://github.com/ThorFuchs/Swift-SQLite), [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON) and [Hummingbird](https://github.com/hummingbird-project/hummingbird).
 
-## Contents
+## Quick start
 
-| Directory | Content |
-|---|---|
-| [`server/`](server/README.md) | Swift package `CircleProvider`: the HTTP-framework-free core (routing, request proof verification, formation, Core/Pull operations, SQLite store), the Hummingbird server and the `circle-provider` executable |
-| [`monitor/`](monitor/README.md) | Circle Monitor: a SwiftUI app for macOS that runs the server in-process and shows Circles, members and requests; the `CircleMonitorKit` library is tested on Linux |
-| `scripts/build-monitor-app.sh` | builds the monitor as an ad-hoc-signed macOS app bundle |
-| `scripts/local-ca.sh` | makes a private CA and a server certificate for TLS on the local network |
-| `vendor/` | the discovery fixture the tests and the monitor bundle use, and the shared wire boundary values and request cases the tests run |
+You need Linux or macOS with [Swift 6.4](https://www.swift.org/install/).
+
+```bash
+git clone https://github.com/ThorFuchs/CirclePost-Server.git
+cd CirclePost-Server
+swift build --package-path server --product circle-provider
+server/.build/debug/circle-provider \
+  --capabilities vendor/circlepost-spec/capabilities-core.json \
+  --port 8080
+```
+
+The server listens on `http://127.0.0.1:8080` and prints one line for each request. On a Mac, `swift run --package-path monitor CircleMonitor` shows the same in a window.
+
+## Documentation
+
+- [Quick start](docs/guides/quick-start.md) with the output you should see
+- [Circle Monitor](docs/monitor.md): what the server knows about a Circle, and what it does not
+- [TLS on the local network](docs/guides/tls.md)
+- [Client admission](docs/guides/admission.md)
+- [Test clock and restart](docs/guides/test-clock.md)
+- [Options of circle-provider](docs/guides/options.md)
+- [Differences from the Node harness](docs/guides/node-harness.md)
+
+`docs/site.json` puts these pages and the API reference together as a site. It is built and checked in CI and not published yet; [docs/README.md](docs/README.md) says how to look at it.
 
 ## Status
 
-Edition **0.1.0-draft.23** (erratum CP-E01: CirclePost names, labels, error codes and headers). The code moved here from CirclePost-SDK (`provider/` and `monitor/` at commit `ae342fe`, now in [CirclePost-SDK-Archive](https://github.com/ThorFuchs/CirclePost-SDK-Archive)) under CP-E01 §6, without its earlier history. A store of edition 0.1.0-draft.22 that holds Circles is refused, never migrated. `vendor/circlepost-spec/` holds the discovery fixture, `wire-boundaries.json` (CP-E09) and `http-request-cases.json` (CP-E10 to CP-E12), copied byte-exactly from CirclePost-Spec, with `SHA256SUMS`.
+The server follows edition **0.1.0-draft.23** of the protocol with the errata up to CP-E12. All 235 conformance cases are NOT_RUN. There is no release, and a real phone has not been tried over TLS yet. A store that an earlier edition wrote is refused and never converted.
 
-## Client admission (CP-CA-001)
+## In this repository
 
-`circle-provider --admission <config.json>` enables the candidate optional profile CP-CA-001: the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester, and token redemption on first provision (and on activation when `required` names it). Token type 2 (RFC 9578, Blind RSA 2048, RSABSSA-SHA384-PSS-Deterministic) uses swift-crypto's `_RSA.BlindSigning` (BoringSSL). The App Attest and Android attesters are not implemented here. The configuration format is shared with the [Node harness of CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare/blob/main/local-provider/README.md):
+| Directory | Content |
+|---|---|
+| [`server/`](server/README.md) | The Swift package: the core without HTTP, the HTTP server and the `circle-provider` command |
+| [`monitor/`](monitor/README.md) | Circle Monitor for macOS, and the library behind it |
+| `scripts/` | `build-monitor-app.sh` builds the app, `local-ca.sh` makes certificates for the local network |
+| `vendor/circlepost-spec/` | Fixtures copied unchanged from CirclePost-Spec, with `SHA256SUMS` |
+| [`docs/`](docs/README.md) | Guides, API overview and the site |
 
-```json
-{"required":["provision"],"attesters":["enrollment-token"],
- "issuerKeys":[{"privateKey":"issuer.pem","notAfter":1893456000}],
- "issuance":{"maxTokensPerRequest":8,"tokensPerCredentialPerDay":20,"requestsPerMinute":600},
- "newCirclesPerHour":1000,
- "enrollmentTokens":[{"sha256":"<b64url SHA-256 of the token>","expiresAt":1893456000,"revoked":false}]}
-```
-
-`privateKey` is a PKCS#8 PEM file of an RSA 2048 key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`), relative to the configuration file. Only hashes of enrollment tokens are configured. The admission tables came with store schema version 4 and are additive. Profile status: candidate, no conformance claim; CP-CA-001 §9 stays NOT_RUN.
-
-## TLS on the local network
-
-Real devices reach the server over HTTPS. `circle-provider` can terminate TLS itself with `--tls-certificate` and `--tls-key` (TLS 1.2 or later, HTTP/1.1); it then is the CirclePost origin, so `--origin` must be the address the devices use:
-
-    scripts/local-ca.sh ~/circlepost-ca my-mac.local
-    swift run --package-path server circle-provider \
-      --capabilities vendor/circlepost-spec/capabilities-core.json \
-      --host 0.0.0.0 --port 8443 --origin https://my-mac.local:8443 \
-      --tls-certificate ~/circlepost-ca/server.pem --tls-key ~/circlepost-ca/server-key.pem
-
-Install `ca.pem` on each device and trust it there. The CA can only issue for the names given to the script and their subdomains (critical name constraints); keep `ca-key.pem` private all the same. Everything stays in the directory you name, outside the repository. Without the two options the server speaks plain HTTP and stands in for a TLS edge, for loopback use. Not yet run with a real device.
-
-## Test
-
-    swift test --package-path server
-    swift test --package-path monitor
-
-The SDK interop runs start `circle-provider` from a checkout of this repository; see [`scripts/circle-s04-interop.sh`](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/scripts/circle-s04-interop.sh) in CirclePost-SDK.
+Run the tests with `swift test --package-path server` and `swift test --package-path monitor`. The SDK runs its [interop tests](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/scripts/circle-s04-interop.sh) against a checkout of this repository. The code came here from CirclePost-SDK at commit `ae342fe`, which is now in [CirclePost-SDK-Archive](https://github.com/ThorFuchs/CirclePost-SDK-Archive).

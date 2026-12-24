@@ -86,8 +86,11 @@ public actor ProviderHost {
 
     /// Starts the provider and returns its session and its metadata event
     /// stream (which ends when the provider stops).
-    /// - Parameter requestLog: Called with method, raw target, status and
-    ///   problem code of every answered request (never a header or a body).
+    /// - Parameters:
+    ///   - settings: Where to listen, for which origin and where the data lies.
+    ///   - fixture: The discovery fixture that says what the provider offers.
+    ///   - requestLog: Called with method, raw target, status and problem code
+    ///     of every answered request (never a header or a body).
     public func start(_ settings: MonitorSettings, capabilities fixture: [UInt8],
                       requestLog: @escaping @Sendable (RequestLogEntry) -> Void = { _ in }) async throws
         -> (ProviderSession, AsyncStream<ProviderEvent>) {

@@ -1,0 +1,72 @@
+{
+  "part": "server",
+  "base": "/CirclePost-Server/",
+  "edition": "0.1.0-draft.23",
+  "notice": "Local development only.",
+  "title": "CirclePost Server",
+  "eyebrow": "Delivery Service in Swift",
+  "lead": "Run a CirclePost server on your own computer. It stores encrypted messages for a limited time and puts them in order, and a Mac app shows what it can see.",
+  "actions": [
+    {
+      "title": "Quick start",
+      "address": "guides/quick-start/"
+    },
+    {
+      "title": "Look inside",
+      "address": "guides/monitor/"
+    }
+  ],
+  "groups": [
+    {
+      "title": "Guides",
+      "pages": [
+        "docs/guides/quick-start.md",
+        "docs/monitor.md",
+        "docs/guides/tls.md",
+        "docs/guides/test-clock.md",
+        "docs/guides/admission.md"
+      ]
+    },
+    {
+      "title": "Look up",
+      "pages": [
+        "docs/guides/options.md",
+        "docs/guides/node-harness.md"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "name": "CircleProvider",
+      "address": "reference/CircleProvider/documentation/circleprovider/",
+      "description": "The server without HTTP: routing, signatures, formation and the store.",
+      "module": "CircleProvider",
+      "catalog": "docs/reference/CircleProvider.docc"
+    },
+    {
+      "name": "CircleProviderServer",
+      "address": "reference/CircleProviderServer/documentation/circleproviderserver/",
+      "description": "The HTTP and TLS listener in front of it, and the test control.",
+      "module": "CircleProviderServer",
+      "catalog": "docs/reference/CircleProviderServer.docc"
+    },
+    {
+      "name": "CircleMonitorKit",
+      "address": "reference/CircleMonitorKit/documentation/circlemonitorkit/",
+      "description": "What Circle Monitor is made of, without its windows.",
+      "module": "CircleMonitorKit",
+      "catalog": "docs/reference/CircleMonitorKit.docc"
+    }
+  ],
+  "open": [
+    "There is no release. This site shows a commit of the main branch.",
+    "All 235 conformance cases are NOT_RUN, and nobody has reviewed the security independently.",
+    "A real phone has not been tried over TLS yet.",
+    "Circle Monitor speaks German only."
+  ],
+  "openShort": [
+    "No release",
+    "Conformance NOT_RUN",
+    "No real device over TLS yet"
+  ]
+}
