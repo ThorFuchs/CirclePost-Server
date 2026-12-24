@@ -66,7 +66,7 @@ The server listens on `http://127.0.0.1:8080` and prints one line for each reque
 - [Options of circle-provider](docs/guides/options.md)
 - [Differences from the Node harness](docs/guides/node-harness.md)
 
-`docs/site.json` puts these pages and the API reference together as a site. It is built and checked in CI and not published yet; [docs/README.md](docs/README.md) says how to look at it.
+The [website](https://thorfuchs.github.io/CirclePost-Server/) shows the same pages for the main branch, together with the API reference. [docs/README.md](docs/README.md) says how to build it.
 
 ## Status
 

@@ -10,6 +10,15 @@ repository at the commit that is built. runs.json comes from run-guides.py and
 says on which platform the commands of a guide ran. With "single" in place of
 "groups", the site is that one page. Needs markdown-it-py, as
 pinned in requirements.txt.
+
+Swift, Kotlin and Rust code on a page is a copy of tested code. A comment before
+the block names the place, and the build compares the two:
+
+    <!-- from: Tests/GuideTests.swift#send -->
+
+There the part stands between the lines "// guide: send" and "// guide: end".
+With <!-- tabs --> and <!-- end tabs --> around them, sections with a heading of
+the third level become tabs.
 """
 import argparse
 import html
@@ -20,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 
 from markdown_it import MarkdownIt
 
@@ -28,13 +38,21 @@ sys.path.insert(0, str(HERE))
 import frame  # noqa: E402
 
 H = html.escape
-LABELS = {"bash": "Terminal", "text": "Output"}
+LABELS = {"bash": "Terminal", "text": "Output", "swift": "Swift", "kotlin": "Kotlin", "rust": "Rust"}
 DESCRIPTION = re.compile(r"\A<!-- description: (.+?) -->\n")
+CODE = re.compile(r"(?:^<!-- from: (?P<file>[^#\n]+)#(?P<name>\S+) -->\n)?^```(?:swift|kotlin|rust)\n(?P<body>.*?)^```$", re.M | re.S)
 
 
 def slug(title):
     """The anchor that GitHub gives a heading."""
     return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def tested(root, path, name):
+    """The part `name` of a file with tests."""
+    found = re.findall(rf"^ *// guide: {re.escape(name)}\n(.*?)^ *// guide: end$", (root / path).read_text(encoding="utf-8"), re.M | re.S)
+    assert len(found) == 1, f"{path} has {len(found)} parts named {name}"
+    return textwrap.dedent(found[0])
 
 
 class Guide:
@@ -44,8 +62,13 @@ class Guide:
         found = DESCRIPTION.match(text)
         assert found, f"{path} needs a description in its first line"
         self.description = found[1]
+        self.tested = 0
+        for block in CODE.finditer(text):
+            assert block["file"], f"{path} does not say where this code is tested:\n{block['body']}"
+            assert block["body"] == tested(root, block["file"], block["name"]), f"{path} differs from {block['file']}#{block['name']}"
+            self.tested += 1
         # GitHub hides comments; here they would show up as text.
-        self.text = re.sub(r"^<!-- .*? -->\n", "", text, flags=re.M | re.S)
+        self.text = re.sub(r"^<!-- (?!(end )?tabs -->).*? -->\n", "", text, flags=re.M | re.S)
         self.title = re.search(r"^# (.+)$", self.text, re.M)[1]
         self.address = f"guides/{self.name}/"
 
@@ -92,7 +115,7 @@ class Site:
             if not token.info:
                 return f'<div class="panel"><pre class="diagram" tabindex="0" aria-label="Diagram"><code>{H(token.content.rstrip())}</code></pre></div>\n'
             label = LABELS.get(token.info, token.info)
-            copy = (f'<button class="copy" type="button" data-copy="code-{panels}" hidden aria-label="Copy these commands">Copy</button>' if token.info == "bash" else "")
+            copy = (f'<button class="copy" type="button" data-copy="code-{panels}" hidden aria-label="Copy this block">Copy</button>' if token.info != "text" else "")
             return (f'<div class="panel"><header><span>{H(label)}</span>{copy}</header>'
                     f'<pre tabindex="0" aria-label="{H(label)}" id="code-{panels}"><code>{H(token.content.rstrip())}</code></pre></div>\n')
 
@@ -110,9 +133,26 @@ class Site:
                     child.attrSet("href", self.link(guide, child.attrGet("href"), up))
                 elif child.type == "image":
                     child.attrSet("src", self.link(guide, child.attrGet("src"), up, image=True))
-        return md.renderer.render(tokens, md.options, {}), sections
+        body = md.renderer.render(tokens, md.options, {})
+        # Comments come out as text, because guides may not contain HTML.
+        body = re.sub(r"<p>&lt;!-- tabs --&gt;</p>\n(.*?)<p>&lt;!-- end tabs --&gt;</p>\n", self.tabs, body, flags=re.S)
+        assert "tabs --&gt;" not in body, f"{guide.path}: the comments around tabs need empty lines and an end"
+        return body, sections
+
+    @staticmethod
+    def tabs(found):
+        before, *parts = re.split(r'<h3 id="([^"]+)">(.*?)</h3>\n', found[1])
+        assert not before and parts, "tabs begin with a heading of the third level"
+        tabs = list(zip(parts[::3], parts[1::3], parts[2::3]))
+        links = "".join(f'<a id="tab-{anchor}" href="#{anchor}">{title}</a>' for anchor, title, _ in tabs)
+        return f'<div class="tabs" aria-label="Choose">{links}</div>\n' + "".join(
+            f'<section id="{anchor}"><h3>{title}</h3>\n{body}</section>\n' for anchor, title, body in tabs)
 
     def note(self, guide):
+        code = '<p class="note">The Swift, Kotlin and Rust code on this page is copied from tests that CI runs, and the build compares the two.</p>' if guide.tested else ""
+        return code + self.commands(guide)
+
+    def commands(self, guide):
         if "```bash" not in guide.text:
             return ""
         run = self.runs and self.runs["guides"].get(guide.path)
