@@ -116,7 +116,7 @@ def run(path, root):
         finally:
             if background:
                 background.stop()
-    return ran, skipped
+    return ran, list(dict.fromkeys(skipped))
 
 
 def main():
