@@ -1,0 +1,5 @@
+*
+!LICENSE
+!vendor/circlepost-spec
+!server
+server/.build

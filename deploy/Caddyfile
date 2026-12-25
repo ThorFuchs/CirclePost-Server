@@ -1,0 +1,4 @@
+# HTTPS in front of the server. Caddy gets the certificate for the name itself.
+{$CIRCLEPOST_HOST} {
+	reverse_proxy server:8080
+}

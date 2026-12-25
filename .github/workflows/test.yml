@@ -44,6 +44,14 @@ jobs:
           path: ${{ runner.temp }}/conformance/
           retention-days: 30
 
+  container:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t circlepost-server .
+      - name: Start it behind HTTPS as the guide says
+        run: scripts/container-check.sh
+
   site:
     runs-on: ubuntu-24.04
     container: swift:6.4-noble
@@ -80,7 +88,7 @@ jobs:
           mkdir site && tar -xzf site.tar.gz -C site
           npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.63.0
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" BROWSER_CHANNEL=chrome node docs/frame/browser-check.cjs site /CirclePost-Server/ screenshots \
-            guides/quick-start/ guides/monitor/ guides/tls/ guides/test-clock/ guides/admission/ guides/options/ guides/node-harness/
+            guides/quick-start/ guides/monitor/ guides/tls/ guides/test-clock/ guides/admission/ guides/options/ guides/node-harness/ guides/container/ guides/operate/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -92,7 +100,7 @@ jobs:
   # "enabled", and only until the first stable release. From then on the site has
   # to show the release, so this job fails instead of publishing main.
   publish:
-    needs: [swift-linux, site-in-chrome]
+    needs: [swift-linux, container, site-in-chrome]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CIRCLEPOST_PAGES == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

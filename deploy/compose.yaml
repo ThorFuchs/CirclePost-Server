@@ -1,0 +1,35 @@
+# One CirclePost server behind HTTPS. deploy/circlepost.sh copies this file into
+# the directory of a server and writes the .env next to it.
+name: circlepost
+
+services:
+  server:
+    image: ${CIRCLEPOST_IMAGE:?run deploy/circlepost.sh init first}
+    # The person who owns ./data and ./admission.
+    user: ${CIRCLEPOST_USER:?run deploy/circlepost.sh init first}
+    command: ["--origin", "https://${CIRCLEPOST_HOST}", "--admission", "/admission/admission.json"]
+    volumes:
+      - ./data:/data
+      - ./admission:/admission:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: &logging
+      options: { max-size: 10m, max-file: "3" }
+
+  https:
+    image: caddy:2
+    environment:
+      CIRCLEPOST_HOST: ${CIRCLEPOST_HOST}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [server]
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  certificates:

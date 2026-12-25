@@ -35,7 +35,7 @@ CirclePost-Spec defines what both sides must do.
 | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
 | [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
 | **CirclePost-Server** (this repository) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
-| [CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare) | A Delivery Service on Cloudflare Workers and Durable Objects, as a deployment example |
+| [CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare) | A Delivery Service on Cloudflare Workers and Durable Objects, with a setup page |
 | [CirclePost](https://github.com/ThorFuchs/CirclePost) | The start page, and the [Playground](https://thorfuchs.github.io/CirclePost/playground/): a Mac app that runs the server and several people in one window |
 
 The specification decides. A change to the protocol starts there as a numbered [erratum](https://github.com/ThorFuchs/CirclePost-Spec/blob/main/spec/errata/README.md), and the implementations follow.
@@ -72,6 +72,8 @@ An app can run the server inside itself, as Circle Monitor does. Add this reposi
 - [TLS on the local network](docs/guides/tls.md)
 - [Client admission](docs/guides/admission.md)
 - [Test clock and restart](docs/guides/test-clock.md)
+- [Run it in a container](docs/guides/container.md), behind HTTPS and with an access token for each person
+- [Look after a server](docs/guides/operate.md): access, updates, and why there is no backup
 - [Options of circle-provider](docs/guides/options.md)
 - [Differences from the Node harness](docs/guides/node-harness.md)
 
@@ -88,7 +90,8 @@ The server follows edition **0.1.0-draft.23** of the protocol with the errata up
 | `Package.swift` | The package for apps: the three libraries, without tests and commands |
 | [`server/`](server/README.md) | The Swift package: the core without HTTP, the HTTP server and the `circle-provider` command |
 | [`monitor/`](monitor/README.md) | Circle Monitor for macOS, and the library behind it |
-| `scripts/` | `build-monitor-app.sh` builds the app, `local-ca.sh` makes certificates for the local network, `package-consumer-check.sh` uses the package as an app does, `conformance-probes.sh` runs the probes and case adapters of the specification against the server |
+| `Dockerfile`, `deploy/` | The container image, and Compose with Caddy in front of it |
+| `scripts/` | `container-check.sh` starts the image as the guide describes it, `build-monitor-app.sh` builds the app, `local-ca.sh` makes certificates for the local network, `package-consumer-check.sh` uses the package as an app does, `conformance-probes.sh` runs the probes and case adapters of the specification against the server |
 | `vendor/circlepost-spec/` | Fixtures copied unchanged from CirclePost-Spec, with `SHA256SUMS` |
 | [`docs/`](docs/README.md) | Guides, API overview and the site |
 

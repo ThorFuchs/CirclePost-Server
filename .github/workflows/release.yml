@@ -1,0 +1,77 @@
+name: Release
+
+# The owner sets a tag such as 0.1.0-rc.1 on a commit of main whose CI is
+# green. This publishes the container image for amd64 and arm64 and a GitHub
+# pre-release. Apps can then add the package by that version. The first run
+# creates a private package; the owner makes it public in its settings.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+-*']
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/thorfuchs/circlepost-server
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main and its CI is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)"
+          [ "$green" -gt 0 ] || { echo "::error::No green run of test.yml on main for $GITHUB_SHA"; exit 1; }
+
+  image:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --provenance=false -t circlepost-server .
+      - run: scripts/container-check.sh
+      - name: Push the image that was checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker tag circlepost-server "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
+          docker push "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
+
+  release:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$GITHUB_REF_NAME-amd64" "$IMAGE:$GITHUB_REF_NAME-arm64"
+          cat > notes.md <<EOF
+          A preview for developers, not for conversations that have to stay private. Nobody has reviewed the security independently, and all conformance cases are NOT_RUN.
+
+          - Container: \`$IMAGE:$GITHUB_REF_NAME\` for amd64 and arm64, see [Run it in a container](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/guides/container.md)
+          - Swift package: \`.package(url: "https://github.com/$GITHUB_REPOSITORY.git", exact: "$GITHUB_REF_NAME")\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "CirclePost Server $GITHUB_REF_NAME" --notes-file notes.md --generate-notes

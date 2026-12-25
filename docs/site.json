@@ -24,7 +24,9 @@
         "docs/monitor.md",
         "docs/guides/tls.md",
         "docs/guides/test-clock.md",
-        "docs/guides/admission.md"
+        "docs/guides/admission.md",
+        "docs/guides/container.md",
+        "docs/guides/operate.md"
       ]
     },
     {
