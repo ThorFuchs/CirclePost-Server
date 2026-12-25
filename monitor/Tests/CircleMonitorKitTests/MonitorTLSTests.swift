@@ -72,7 +72,10 @@ struct TestIdentity {
         settings.tlsCertificate = "/nonexistent.pem"
         let half = MonitorModel(settings: settings)
         await half.start()
-        #expect(half.phase == .failed(ProviderHostError.incompleteTLS.description))
+        #expect(half.phase == .failed("TLS braucht beide Dateien: Zertifikat und privaten Schlüssel."))
+        let english = MonitorModel(settings: settings, language: .english)
+        await english.start()
+        #expect(english.phase == .failed("TLS needs both files: the certificate and the private key."))
         settings.tlsKey = "/nonexistent-key.pem"
         let missing = MonitorModel(settings: settings)
         await missing.start()
