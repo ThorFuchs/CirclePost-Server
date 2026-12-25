@@ -18,6 +18,10 @@ jobs:
       - run: swift test --package-path server
       # Circle Monitor kit; the SwiftUI app is macOS only.
       - run: swift test --package-path monitor
+      - name: The package in an app that adds it by URL
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/package-consumer-check.sh
 
   site:
     runs-on: ubuntu-24.04

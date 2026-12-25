@@ -24,19 +24,29 @@ public final class MonitorModel {
     public private(set) var log: ActivityLog
     /// The forward-only test offset of the provider clock.
     public private(set) var clockOffset: Int64 = 0
-    /// The last failed action, for an alert.
+    /// Why the last action or overview refresh failed, for an alert. A new
+    /// restart of the database or move of the clock clears it first, so that
+    /// afterwards it belongs to that action.
     public var lastError: String?
+
+    /// The language of the texts in `phase` and `lastError`.
+    public let language: Labels.Language
 
     private let host = ProviderHost()
     private let capabilities: () throws -> [UInt8]
     private let requestLog: @Sendable (RequestLogEntry) -> Void
     private var eventTask: Task<Void, Never>?
     private var refreshScheduled = false
+    /// Restarts of the database: how many began, and how many still run.
+    private var restartsBegun = 0
+    private var restartsRunning = 0
 
     public init(settings: MonitorSettings = MonitorSettings(), logCapacity: Int = 5000,
+                language: Labels.Language = .german,
                 capabilities: @escaping () throws -> [UInt8] = { ProviderHost.bundledCapabilities() },
                 requestLog: @escaping @Sendable (RequestLogEntry) -> Void = { _ in }) {
         self.settings = settings
+        self.language = language
         self.log = ActivityLog(capacity: logCapacity)
         self.capabilities = capabilities
         self.requestLog = requestLog
@@ -59,7 +69,7 @@ public final class MonitorModel {
             }
             await refresh()
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(Labels.error(error, in: language))
         }
     }
 
@@ -74,7 +84,12 @@ public final class MonitorModel {
 
     /// Closes and reopens the provider's database, like a process restart.
     public func restartStore() async {
-        await perform { try await self.host.restartStore() }
+        await perform {
+            self.restartsBegun += 1
+            self.restartsRunning += 1
+            defer { self.restartsRunning -= 1 }
+            try await self.host.restartStore()
+        }
     }
 
     public func advanceClock(by seconds: Int64) async {
@@ -85,13 +100,17 @@ public final class MonitorModel {
         log.clear()
     }
 
-    /// Reads the Circle overview again.
+    /// Reads the Circle overview again. While the database is closed for a
+    /// restart there is nothing to read; the restart refreshes at its end.
     public func refresh() async {
-        guard phase.isRunning else { return }
+        guard phase.isRunning, restartsRunning == 0 else { return }
+        let begun = restartsBegun
         do {
             overview = try await host.overview()
         } catch {
-            lastError = String(describing: error)
+            // A restart or a stop meanwhile has closed the database.
+            guard begun == restartsBegun, phase.isRunning else { return }
+            lastError = Labels.error(error, in: language)
         }
     }
 
@@ -109,11 +128,12 @@ public final class MonitorModel {
     }
 
     private func perform(_ action: @escaping @MainActor () async throws -> Void) async {
+        lastError = nil
         do {
             try await action()
             await refresh()
         } catch {
-            lastError = String(describing: error)
+            lastError = Labels.error(error, in: language)
         }
     }
 }

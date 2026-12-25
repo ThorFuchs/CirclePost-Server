@@ -50,6 +50,7 @@ public struct ProviderSession: Sendable, Equatable {
     public var startedAt: Date
 }
 
+/// The descriptions are in English; `Labels.error` has the German texts.
 public enum ProviderHostError: Error, Equatable, CustomStringConvertible {
     case alreadyRunning
     case notRunning
@@ -58,10 +59,10 @@ public enum ProviderHostError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .alreadyRunning: "Der Provider läuft bereits."
-        case .notRunning: "Der Provider läuft nicht."
-        case .didNotStart(let reason): "Der Provider ist nicht gestartet: \(reason)"
-        case .incompleteTLS: "TLS braucht beide Dateien: Zertifikat und privaten Schlüssel."
+        case .alreadyRunning: "The provider is already running."
+        case .notRunning: "The provider is not running."
+        case .didNotStart(let reason): "The provider did not start: \(reason)"
+        case .incompleteTLS: "TLS needs both files: the certificate and the private key."
         }
     }
 }

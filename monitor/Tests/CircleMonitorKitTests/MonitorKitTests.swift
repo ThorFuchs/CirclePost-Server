@@ -59,6 +59,18 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         #expect(Labels.time(0, now: noon, timeZone: utc) == "01.01.1970 00:00:00")
     }
 
+    @Test func englishTexts() {
+        #expect(Labels.operation("rotation-register", in: .english) == "Key rotation")
+        #expect(Labels.operation("append", in: .english) == "Append")
+        #expect(Labels.circleState("pending", in: .english) == "Forming")
+        #expect(Labels.formationOutcome("expired", in: .english) == "expired")
+        #expect(Labels.memberState("departed", in: .english) == "Left")
+        #expect(Labels.offset(0, in: .english) == "none")
+        #expect(Labels.time(0, timeZone: TimeZone(identifier: "UTC")!, in: .english) == "1970-01-01 00:00:00")
+        #expect(Labels.error(ProviderHostError.notRunning, in: .english) == "The provider is not running.")
+        #expect(Labels.error(ProviderHostError.notRunning, in: .german) == "Der Provider läuft nicht.")
+    }
+
     @Test func theBundledFixtureIsTheSpecFixture() throws {
         let spec = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../vendor/circlepost-spec/capabilities-core.json").standardized
@@ -118,6 +130,26 @@ func event(_ operation: String?, circle: String? = "C", member: String? = nil, s
         // A second start works and starts with an empty log.
         await model.start()
         #expect(model.phase.isRunning && model.log.totalRequests == 0)
+        await model.stop()
+    }
+
+    /// The overview may be read in the moment a restart closes the database.
+    @MainActor @Test func aRestartLeavesNoErrorOfARefresh() async throws {
+        var settings = MonitorSettings()
+        settings.port = 0
+        let model = MonitorModel(settings: settings)
+        await model.start()
+        for _ in 0..<50 {
+            let refreshes = (0..<20).map { _ in Task { await model.refresh() } }
+            let restart = Task { await model.restartStore() }
+            let more = (0..<20).map { _ in Task { await model.refresh() } }
+            for task in refreshes + [restart] + more { await task.value }
+            try #require(model.lastError == nil)
+        }
+        // An error from before does not look like one of the restart.
+        model.lastError = "earlier"
+        await model.restartStore()
+        #expect(model.lastError == nil && model.overview?.circles == [])
         await model.stop()
     }
 

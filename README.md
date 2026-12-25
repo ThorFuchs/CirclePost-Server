@@ -57,6 +57,14 @@ server/.build/debug/circle-provider \
 
 The server listens on `http://127.0.0.1:8080` and prints one line for each request. On a Mac, `swift run --package-path monitor CircleMonitor` shows the same in a window.
 
+## Use it in an app
+
+An app can run the server inside itself, as Circle Monitor does. Add this repository as a package and use one of its products: `CircleMonitorKit` (start, stop and watch the server), `CircleProviderServer` (the HTTP server) or `CircleProvider` (the core without HTTP). There is no version yet, so name a commit:
+
+```swift
+.package(url: "https://github.com/ThorFuchs/CirclePost-Server.git", revision: "<commit>")
+```
+
 ## Documentation
 
 - [Quick start](docs/guides/quick-start.md) with the output you should see
@@ -77,9 +85,10 @@ The server follows edition **0.1.0-draft.23** of the protocol with the errata up
 
 | Directory | Content |
 |---|---|
+| `Package.swift` | The package for apps: the three libraries, without tests and commands |
 | [`server/`](server/README.md) | The Swift package: the core without HTTP, the HTTP server and the `circle-provider` command |
 | [`monitor/`](monitor/README.md) | Circle Monitor for macOS, and the library behind it |
-| `scripts/` | `build-monitor-app.sh` builds the app, `local-ca.sh` makes certificates for the local network |
+| `scripts/` | `build-monitor-app.sh` builds the app, `local-ca.sh` makes certificates for the local network, `package-consumer-check.sh` uses the package as an app does |
 | `vendor/circlepost-spec/` | Fixtures copied unchanged from CirclePost-Spec, with `SHA256SUMS` |
 | [`docs/`](docs/README.md) | Guides, API overview and the site |
 
