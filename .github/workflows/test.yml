@@ -22,6 +22,27 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           scripts/package-consumer-check.sh
+      - name: Tools for the conformance probes
+        run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends ca-certificates curl git openssl python3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: The probes of CirclePost-Spec against the server (HTTPS, loopback only)
+        run: |
+          spec="$RUNNER_TEMP/circlepost-spec"
+          git init -q "$spec"
+          git -C "$spec" fetch -q --depth 1 https://github.com/ThorFuchs/CirclePost-Spec "$(cat scripts/conformance-spec.commit)"
+          git -C "$spec" checkout -q FETCH_HEAD
+          swift build --package-path server --product circle-provider
+          scripts/conformance-probes.sh "$spec" "$RUNNER_TEMP/conformance-report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-report
+          path: ${{ runner.temp }}/conformance-report.json
+          retention-days: 30
 
   site:
     runs-on: ubuntu-24.04
