@@ -29,19 +29,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: The probes of CirclePost-Spec against the server (HTTPS, loopback only)
+      - name: The probes and case adapters of CirclePost-Spec against the server (HTTPS, loopback only)
         run: |
           spec="$RUNNER_TEMP/circlepost-spec"
           git init -q "$spec"
           git -C "$spec" fetch -q --depth 1 https://github.com/ThorFuchs/CirclePost-Spec "$(cat scripts/conformance-spec.commit)"
           git -C "$spec" checkout -q FETCH_HEAD
           swift build --package-path server --product circle-provider
-          scripts/conformance-probes.sh "$spec" "$RUNNER_TEMP/conformance-report.json"
+          scripts/conformance-probes.sh "$spec" "$RUNNER_TEMP/conformance"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: conformance-report
-          path: ${{ runner.temp }}/conformance-report.json
+          name: conformance-observations
+          path: ${{ runner.temp }}/conformance/
           retention-days: 30
 
   site:
