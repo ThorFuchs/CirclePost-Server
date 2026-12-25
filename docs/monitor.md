@@ -3,7 +3,9 @@
 
 Circle Monitor is an app for macOS 15 and later. It runs the server inside itself and shows what the server knows. Use it to see for yourself what a server learns about a Circle, and what it does not.
 
-Its interface is in German for now. The text below each picture gives the English words.
+Circle Monitor is for clients that connect from outside. To try CirclePost without a client, take the [Playground](https://thorfuchs.github.io/CirclePost/playground/): a Mac app that runs the server and several people in one window.
+
+The interface of Circle Monitor is in German for now. The text below each picture gives the English words.
 
 ## Start it
 
