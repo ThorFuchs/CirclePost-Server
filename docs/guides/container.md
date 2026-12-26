@@ -7,16 +7,17 @@ You run the server on a computer that others can reach, with Docker. [Caddy](htt
 
 You need Docker with Compose, OpenSSL 3 or 4 and jq. For a public address you also need a name such as `delivery.example` that points to the computer, and the ports 80 and 443 open to it.
 
-## Build the image
+## Get the files
 
-There is no release yet, so you build the image from a checkout. This takes a few minutes.
+The repository has the files that set up a server. Docker loads the image of the [latest version](https://github.com/ThorFuchs/CirclePost-Server/releases) when you start it, for x86 and ARM.
 
-<!-- run: not here, CI builds the image in a job of its own -->
+<!-- run: not here, scripts/container-check.sh does it with the image -->
 ```bash
 git clone https://github.com/ThorFuchs/CirclePost-Server.git
 cd CirclePost-Server
-docker build -t circlepost-server .
 ```
+
+To use an image of your own, build it with `docker build -t circlepost-server .` and set `CIRCLEPOST_IMAGE=circlepost-server` for the `init` below.
 
 ## Set up the server
 

@@ -11,6 +11,7 @@ work="$(mktemp -d)"
 site="$work/circlepost"
 # A project name of its own, so that a server that runs here already is safe.
 export COMPOSE_PROJECT_NAME="circlepost-check-$$"
+export CIRCLEPOST_IMAGE="${CIRCLEPOST_IMAGE:-circlepost-server}"
 finish() {
   status=$?
   if [ -f "$site/compose.yaml" ]; then

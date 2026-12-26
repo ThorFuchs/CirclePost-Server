@@ -61,13 +61,13 @@
     }
   ],
   "open": [
-    "There is no release. This site shows a commit of the main branch.",
+    "There are only pre-releases. This site shows a commit of the main branch.",
     "All 235 conformance cases are NOT_RUN, and nobody has reviewed the security independently.",
     "A real phone has not been tried over TLS yet.",
     "Circle Monitor speaks German only."
   ],
   "openShort": [
-    "No release",
+    "Pre-releases only",
     "Conformance NOT_RUN",
     "No real device over TLS yet"
   ]
