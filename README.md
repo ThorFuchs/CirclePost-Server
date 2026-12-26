@@ -81,7 +81,7 @@ The [website](https://thorfuchs.github.io/CirclePost-Server/) shows the same pag
 
 ## Status
 
-The server follows edition **0.1.0-draft.23** of the protocol with the errata up to CP-E12. All 235 conformance cases are NOT_RUN. There is no release, and a real phone has not been tried over TLS yet. A store that an earlier edition wrote is refused and never converted.
+The server follows edition **0.1.0-draft.23** of the protocol with the errata up to CP-E13. All 235 conformance cases are NOT_RUN. There is no stable release, and a real phone has not been tried over TLS yet. A store that an earlier edition wrote is refused and never converted.
 
 ## In this repository
 
