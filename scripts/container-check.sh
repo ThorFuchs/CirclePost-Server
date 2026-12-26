@@ -40,14 +40,14 @@ assert len(token) == 32 and json.loads((site / "admission/admission.json").read_
 EOF
 
 cd "$site"
-# On GitHub's runners port 443 is taken now and then for a moment.
-for attempt in 1 2 3 4 5; do
-  docker compose up -d --quiet-pull && break
-  echo "attempt $attempt; who has the ports:" >&2
-  sudo -n ss -Htanp '( sport = :80 or sport = :443 )' >&2 || true
-  [ "$attempt" != 5 ] || fail "the containers do not start"
-  sleep 5
-done
+# Only on 127.0.0.1: nobody else has to reach this server, and GitHub's runners
+# have a proxy of their own on 127.0.0.2:443.
+cat > compose.override.yaml <<'EOF'
+services:
+  https:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+EOF
+docker compose up -d --quiet-pull
 ask() { curl -s --cacert "$work/ca.pem" "$@"; }
 ready() {
   for _ in $(seq 60); do
