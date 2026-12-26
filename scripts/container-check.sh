@@ -40,7 +40,14 @@ assert len(token) == 32 and json.loads((site / "admission/admission.json").read_
 EOF
 
 cd "$site"
-docker compose up -d --quiet-pull
+# On GitHub's runners port 443 is taken now and then for a moment.
+for attempt in 1 2 3 4 5; do
+  docker compose up -d --quiet-pull && break
+  echo "attempt $attempt; who has the ports:" >&2
+  sudo -n ss -Htanp '( sport = :80 or sport = :443 )' >&2 || true
+  [ "$attempt" != 5 ] || fail "the containers do not start"
+  sleep 5
+done
 ask() { curl -s --cacert "$work/ca.pem" "$@"; }
 ready() {
   for _ in $(seq 60); do
