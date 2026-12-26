@@ -8,11 +8,13 @@
 #
 # The server reads the changes when it starts: docker compose restart server.
 # DIRECTORY will hold private keys, so it must be outside any Git work tree.
-# Needs OpenSSL 3 or 4 and jq. CIRCLEPOST_IMAGE names another image for init.
+# Needs OpenSSL 3 or 4 and jq. CIRCLEPOST_IMAGE names another image for init than
+# the one of the latest version, which release.yml compares with the tag.
 set -euo pipefail
 usage() { sed -n '4,7s/^#  *//p' "$0" >&2; exit 64; }
 fail() { echo "$*" >&2; exit 1; }
 [ $# -ge 2 ] || usage
+image=ghcr.io/thorfuchs/circlepost-server:0.1.0
 command="$1" directory="$2"
 source="$(cd "$(dirname "$0")" && pwd)"
 openssl="${OPENSSL:-openssl}"
@@ -61,7 +63,7 @@ if [ "$command" = init ]; then
   user="$(id -u):$(id -g)"
   [ "$(id -u)" != 0 ] || user=10001:10001
   printf 'CIRCLEPOST_HOST=%s\nCIRCLEPOST_USER=%s\nCIRCLEPOST_IMAGE=%s\n' \
-    "$host" "$user" "${CIRCLEPOST_IMAGE:-circlepost-server}" > .env
+    "$host" "$user" "${CIRCLEPOST_IMAGE:-$image}" > .env
   cat > admission/admission.json <<'EOF'
 {
   "required": ["provision"],

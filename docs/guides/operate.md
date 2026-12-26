@@ -33,13 +33,13 @@ The clock of the computer has to be right and must not go back. The server answe
 
 ## Update it
 
-Fetch the new version, build the image, and let Compose replace the container. The data stays.
+The file `.env` in the directory of the server names the version. Put the new one there and let Compose replace the container. The data stays.
 
 <!-- run: not here, it needs a running container -->
 ```bash
-git pull
-docker build -t circlepost-server .
-docker compose --project-directory ~/circlepost up -d server
+cd ~/circlepost
+sed -i.old 's/^\(CIRCLEPOST_IMAGE=.*\):.*/\1:0.1.0/' .env
+docker compose up -d server
 ```
 
 - Read the notes of the version first. A new edition of the protocol refuses the data of an earlier one. Its Circles then end, and people form new ones.

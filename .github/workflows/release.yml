@@ -28,6 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          grep -qx "image=$IMAGE:$GITHUB_REF_NAME" deploy/circlepost.sh || { echo "::error::deploy/circlepost.sh names another version than $GITHUB_REF_NAME"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)"
           [ "$green" -gt 0 ] || { echo "::error::No green run of test.yml on main for $GITHUB_SHA"; exit 1; }

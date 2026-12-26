@@ -11,6 +11,7 @@ work="$(mktemp -d)"
 site="$work/circlepost"
 # A project name of its own, so that a server that runs here already is safe.
 export COMPOSE_PROJECT_NAME="circlepost-check-$$"
+export CIRCLEPOST_IMAGE="${CIRCLEPOST_IMAGE:-circlepost-server}"
 finish() {
   status=$?
   if [ -f "$site/compose.yaml" ]; then
@@ -39,6 +40,13 @@ assert len(token) == 32 and json.loads((site / "admission/admission.json").read_
 EOF
 
 cd "$site"
+# Only on 127.0.0.1: nobody else has to reach this server, and GitHub's runners
+# have a proxy of their own on 127.0.0.2:443.
+cat > compose.override.yaml <<'EOF'
+services:
+  https:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+EOF
 docker compose up -d --quiet-pull
 ask() { curl -s --cacert "$work/ca.pem" "$@"; }
 ready() {
