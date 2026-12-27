@@ -1,0 +1,31 @@
+# One pull request for each kind of dependency: actions every week, the rest every month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: swift
+    directory: /server
+    schedule:
+      interval: monthly
+    groups:
+      swift:
+        patterns: ["*"]
+  - package-ecosystem: swift
+    directory: /monitor
+    schedule:
+      interval: monthly
+    groups:
+      swift:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      docker:
+        patterns: ["*"]

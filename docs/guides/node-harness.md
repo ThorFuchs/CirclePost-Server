@@ -1,7 +1,7 @@
 <!-- description: Where this server and the Node harness of CirclePost-Cloudflare do the same thing in another way. -->
 # Differences from the Node harness
 
-CirclePost-Cloudflare has a [local harness for Node](https://github.com/ThorFuchs/CirclePost-Cloudflare/tree/main/local-provider). It is the reference: where the two differ, the harness is right.
+CirclePost-Cloudflare has a [local harness for Node](https://github.com/ThorFuchs/CirclePost-Cloudflare/tree/main/local-provider). It is older, and this server began as a port of it. The specification decides for both.
 
 The wire behaviour is meant to be the same. These are the known differences:
 
