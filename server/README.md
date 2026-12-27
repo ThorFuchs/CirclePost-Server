@@ -9,9 +9,9 @@ local provider harness in
 demo apps can run against a provider without Node.
 
 **Local development only.** It makes no conformance, qualification or
-security claim and is not deployed. The Node harness in CirclePost-Cloudflare
-(`local-provider/`) stays the reference: where the two
-differ, the Node harness is right.
+security claim and is not deployed. The specification decides. The
+[known differences](../docs/guides/node-harness.md) from the Node harness are
+listed in the documentation.
 
 It implements edition **0.1.0-draft.23** (CirclePost erratum E04): the formation
 operations live under the client FormationID (`PUT /v1/formations/{formationID}`,

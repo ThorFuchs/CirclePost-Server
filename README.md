@@ -33,7 +33,7 @@ CirclePost-Spec defines what both sides must do.
 | Repository | Role |
 |---|---|
 | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
-| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
+| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with SDKs for Swift, Kotlin and Rust, a command line tool and demo chats |
 | **CirclePost-Server** (this repository) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
 | [CirclePost-Cloudflare](https://github.com/ThorFuchs/CirclePost-Cloudflare) | A Delivery Service on Cloudflare Workers and Durable Objects, with a setup page |
 | [CirclePost](https://github.com/ThorFuchs/CirclePost) | The start page, and the [Playground](https://thorfuchs.github.io/CirclePost/playground/): a Mac app that runs the server and several people in one window |
@@ -59,10 +59,10 @@ The server listens on `http://127.0.0.1:8080` and prints one line for each reque
 
 ## Use it in an app
 
-An app can run the server inside itself, as Circle Monitor does. Add this repository as a package and use one of its products: `CircleMonitorKit` (start, stop and watch the server), `CircleProviderServer` (the HTTP server) or `CircleProvider` (the core without HTTP). There is no version yet, so name a commit:
+An app can run the server inside itself, as Circle Monitor does. Add this repository as a package and use one of its products: `CircleMonitorKit` (start, stop and watch the server), `CircleProviderServer` (the HTTP server) or `CircleProvider` (the core without HTTP). Every version is a pre-release and can change the interface, so name an exact one:
 
 ```swift
-.package(url: "https://github.com/ThorFuchs/CirclePost-Server.git", revision: "<commit>")
+.package(url: "https://github.com/ThorFuchs/CirclePost-Server.git", exact: "0.1.0")
 ```
 
 ## Documentation
@@ -96,3 +96,7 @@ The server follows edition **0.1.0-draft.23** of the protocol with the errata up
 | [`docs/`](docs/README.md) | Guides, API overview and the site |
 
 Run the tests with `swift test --package-path server` and `swift test --package-path monitor`. The SDK runs its [interop tests](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/scripts/circle-s04-interop.sh) against a checkout of this repository. CI also runs the 19 portable probes and the case adapters of the specification against the server over HTTPS. The report lists each of the 166 Core cases with what was observed, or why nothing was. These are observations and qualify no case. The code came here from CirclePost-SDK at commit `ae342fe`, which is now in [CirclePost-SDK-Archive](https://github.com/ThorFuchs/CirclePost-SDK-Archive).
+
+## Contribute
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report something and which checks a change needs, the [changelog](CHANGELOG.md) what has changed. Weaknesses in security are [reported privately](SECURITY.md).
