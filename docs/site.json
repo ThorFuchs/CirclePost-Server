@@ -2,10 +2,10 @@
   "part": "server",
   "base": "/CirclePost-Server/",
   "edition": "0.1.0-draft.23",
-  "notice": "Local development only.",
+  "notice": "For test messages only.",
   "title": "CirclePost Server",
   "eyebrow": "Delivery Service in Swift",
-  "lead": "Run a CirclePost server on your own computer. It stores encrypted messages for a limited time and puts them in order, and a Mac app shows what it can see.",
+  "lead": "Run a CirclePost server on your own computer or in a container. It stores encrypted messages for a limited time and puts them in order, and a Mac app shows what it can see.",
   "actions": [
     {
       "title": "Quick start",

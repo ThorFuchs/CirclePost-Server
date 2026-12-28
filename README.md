@@ -12,9 +12,9 @@
 [![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-9E1B5B.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**A self-hosted CirclePost Delivery Service in Swift, with a monitor app for macOS.** It serves local development and the interop runs of the SDK.
+**A self-hosted CirclePost Delivery Service in Swift, with a monitor app for macOS.** It serves local development and the interop runs of the SDK, and [runs in a container](docs/guides/container.md) for a group of developers.
 
-**Local development only.** No conformance, qualification or security claim; nothing is deployed.
+**A preview for developers, for test messages only.** No conformance, qualification or security claim. This project runs no public server.
 
 ## What CirclePost is
 
