@@ -7,6 +7,7 @@ All notable changes of the server and Circle Monitor. A version is a tag of this
 **Changed**
 
 - The guide for the container uses the published image, so nobody has to build it first.
+- The website and the README call the server a preview for test messages, no longer "local development only", because it also runs in a container.
 
 ## 0.1.0 (2026-12-26)
 

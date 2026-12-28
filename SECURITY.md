@@ -1,6 +1,6 @@
 # Security
 
-CirclePost-Server is for local development and a pre-release. Nobody has reviewed its security independently, and no conformance case has been run. Do not use it for conversations that have to stay private.
+CirclePost-Server is a pre-release and a preview for developers. Nobody has reviewed its security independently, and no conformance case has been run. Do not use it for conversations that have to stay private.
 
 ## Report a vulnerability
 
