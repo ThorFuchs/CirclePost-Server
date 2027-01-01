@@ -9,7 +9,7 @@ RUN swift build --package-path server --product circle-provider -c release \
       --static-swift-stdlib -Xlinker -s --force-resolved-versions \
  && install -D "$(swift build --package-path server -c release --show-bin-path)/circle-provider" /out/circle-provider
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 LABEL org.opencontainers.image.source="https://github.com/ThorFuchs/CirclePost-Server" \
       org.opencontainers.image.description="CirclePost Delivery Service in Swift, developer preview" \
       org.opencontainers.image.licenses="Apache-2.0"
