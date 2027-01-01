@@ -1,5 +1,5 @@
 {
-  "originHash" : "4b9cff505bbf2433246ba96fb2b9a189725b429f33c10c0c72e250ed5a59a8b8",
+  "originHash" : "bc810a4ef267f9a34ca54b0b2ba8c89808d53c86f017a0662a2ded693b223162",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -123,8 +123,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ThorFuchs/Swift-JSON.git",
       "state" : {
-        "revision" : "c88c9d070bd10121c0c618d2d7bd8df2c8dc8b77",
-        "version" : "2.0.2"
+        "revision" : "1423940e2651737b601f52d991e07546a9546650",
+        "version" : "2.2.0"
       }
     },
     {
@@ -222,8 +222,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ThorFuchs/Swift-SQLite.git",
       "state" : {
-        "revision" : "290b00d50041cbb4c7679a2eac36f07dce13e185",
-        "version" : "1.7.0"
+        "revision" : "93b08f6b4973e74096d6e76408c73a3f9dc92e4d",
+        "version" : "1.9.2"
       }
     },
     {
